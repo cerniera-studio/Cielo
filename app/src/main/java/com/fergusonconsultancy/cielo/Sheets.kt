@@ -1,5 +1,6 @@
 package com.fergusonconsultancy.cielo
 
+import com.cerniera.kit.Tier
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.drawable.GradientDrawable
@@ -234,18 +235,25 @@ class SettingsSheet(
         with(Bits) {
             with(Store) {
                 val c = context
+                // One settings order for every Cerniera app (29 Nov 2026): the app, family, look, technical, notes
+                val order = com.cerniera.kit.SettingsOrder.Check.of(c)
+                order.at("Temperature", Tier.APP)
                 body.addView(c.label("Temperature"))
                 body.addView(c.segments(listOf("°C", "°F"), if (c.fahrenheit) 1 else 0) { c.fahrenheit = it == 1; changed() })
                 body.addView(c.label("Wind"))
                 val units = listOf("mph", "kmh", "ms")
                 body.addView(c.segments(listOf("mph", "km/h", "m/s"), units.indexOf(c.windUnit).coerceAtLeast(0)) { c.windUnit = units[it]; changed() })
-                body.addView(c.label("Motion"))
-                body.addView(toggle("Concentrato", "Labels step back while you move fast, and a fast fold plays a shorter entrance.", c.concentrato) { c.concentrato = it; changed() })
-                body.addView(toggle("Haptics", "A tick for each hour under your finger, and a click as the sun seats.", c.haptics) { c.haptics = it; changed() })
+                order.at("Fluido", Tier.FAMILY)
                 body.addView(c.label("Fluido"))
                 body.addView(toggle("Arrange by today", "On a wet day the rain leads; on a clear one, the light. One line under the glance says why.", c.arrange) { c.arrange = it; changed() })
                 body.addView(toggle("Share rain", "Your other Cerniera apps can see when rain is next due here, and how likely. Only times and chances, never the place.", c.shareRain) { c.shareRain = it; changed() })
+                order.at("Motion", Tier.LOOK)
+                body.addView(c.label("Motion"))
+                body.addView(toggle("Concentrato", "Labels step back while you move fast, and a fast fold plays a shorter entrance.", c.concentrato) { c.concentrato = it; changed() })
+                body.addView(toggle("Haptics", "A tick for each hour under your finger, and a click as the sun seats.", c.haptics) { c.haptics = it; changed() })
+                order.at("Scroscio", Tier.TECHNICAL)
                 scroscio(c)
+                order.at("Credits", Tier.NOTES)
                 body.addView(c.words("Weather data by Open-Meteo.com, licensed CC BY 4.0. Places are kept on this phone and nothing else is sent anywhere.", 12.5f, Palette.FAINT, 450).apply {
                     setPadding(0, c.dp(30f).toInt(), 0, 0); setLineSpacing(0f, 1.25f)
                 })
