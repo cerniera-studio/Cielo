@@ -1,8 +1,6 @@
 #!/usr/bin/env bash
 # Showcase pictures for the studio's site (cerniera-studio.github.io): Cielo over a mix of places,
-# at home and abroad, on the cover screen and the main screen. Each place is added through Places
-# the way a person would (search, Add, Done), photographed, and left in the list. Nothing here can
-# fail the run: a place that won't add is reported and skipped.
+# at home and abroad, on the cover screen and the main screen. Nothing here can fail the run.
 set +e
 PKG=com.fergusonconsultancy.cielo
 mkdir -p shots
@@ -23,37 +21,39 @@ PY
 }
 shape() {  # WxH dpi : the screen to photograph on, upright
   adb shell wm density $2; adb shell wm size $1; adb shell settings put system user_rotation 0
-  adb shell am force-stop $PKG; adb shell run-as $PKG rm -f files/layout.json
+  adb shell run-as $PKG rm -f files/layout.json
   adb shell am start -W -n $PKG/.MainActivity >/dev/null; sleep 4
   for i in $(seq 1 15); do [ "$(rows)" -ge 7 ] && break; sleep 1; done
 }
-add_place() {  # search text (spaces as %s)
-  read L T R B <<< "$(lay_get "['header']")"
-  [ -z "$T" ] && { echo "::warning::showcase: no header to open Places"; return 1; }
-  adb shell input tap $((L + 60)) $(( (T+B)/2 )); sleep 2
-  tap_text "Add a town or city" || { adb shell input keyevent KEYCODE_BACK; return 1; }
-  sleep 1; adb shell input text "$1"; sleep 5
-  tap_text "Add" || { adb shell input keyevent KEYCODE_BACK; sleep 1; adb shell input keyevent KEYCODE_BACK; return 1; }
-  sleep 6; tap_text "Done"; sleep 3
-  for i in $(seq 1 15); do [ "$(rows)" -ge 7 ] && break; sleep 1; done
-  sleep 1
+# Each place is set as Cielo's only place, written into its settings the way Places saves them
+# (searching by typing on the emulator lost letters: "Edinburgh" became Edinburg, Texas).
+put_place() {  # name detail lat lon
+  python3 - "$@" > /tmp/cielo.xml <<'PY'
+import sys, json, html
+name, detail, lat, lon = sys.argv[1], sys.argv[2], float(sys.argv[3]), float(sys.argv[4])
+p = {"id": "%.3f,%.3f" % (lat, lon), "name": name, "detail": detail, "lat": lat, "lon": lon, "here": False}
+print("<?xml version='1.0' encoding='utf-8' standalone='yes' ?>\n<map>\n    <string name=\"places\">%s</string>\n    <boolean name=\"fahrenheit\" value=\"false\" />\n</map>" % html.escape(json.dumps([p])))
+PY
+  adb push /tmp/cielo.xml /data/local/tmp/cielo.xml >/dev/null
+  adb shell am force-stop $PKG
+  adb shell run-as $PKG sh -c "mkdir -p shared_prefs && cp /data/local/tmp/cielo.xml shared_prefs/cielo.xml"
 }
-# name, search, screen. Cover: 823 x 1920 at 320 dpi; main: 1503 x 1568 at 280 (the Fold's dp)
-while IFS='|' read -r name search screen; do
-  [ -z "$name" ] && continue
+# name|detail|lat|lon|screen. Cover: 823 x 1920 at 320 dpi; main: 1503 x 1568 at 280 (the Fold's dp).
+# Read from descriptor 3, so the adb commands inside can't swallow the list.
+while IFS='|' read -r -u 3 slug name detail lat lon screen; do
+  [ -z "$slug" ] && continue
+  put_place "$name" "$detail" "$lat" "$lon"
   if [ "$screen" = cover ]; then shape 823x1920 320; else shape 1503x1568 280; fi
-  if add_place "$search"; then
-    adb exec-out screencap -p > "shots/showcase-$screen-$name.png"; echo "::notice::showcase: $name on the $screen screen"
-  else
-    echo "::warning::showcase: couldn't add $name"
-  fi
-done <<'LIST'
-edinburgh|Edinburgh|cover
-london|London|main
-new-york|New%sYork|cover
-tokyo|Tokyo|main
-cape-town|Cape%sTown|cover
-reykjavik|Reykjavik|main
+  sleep 2
+  adb exec-out screencap -p > "shots/showcase-$screen-$slug.png" </dev/null
+  echo "::notice::showcase: $name on the $screen screen ($(rows) days laid out)"
+done 3<<'LIST'
+edinburgh|Edinburgh|Scotland, United Kingdom|55.9533|-3.1883|cover
+london|London|England, United Kingdom|51.5072|-0.1276|main
+new-york|New York|New York, United States|40.7128|-74.0060|cover
+tokyo|Tokyo|Japan|35.6762|139.6503|main
+cape-town|Cape Town|South Africa|-33.9249|18.4241|cover
+reykjavik|Reykjavík|Iceland|64.1466|-21.9426|main
 LIST
 adb shell wm size reset; adb shell wm density reset
 exit 0
