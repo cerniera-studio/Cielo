@@ -34,9 +34,11 @@ name, detail, lat, lon = sys.argv[1], sys.argv[2], float(sys.argv[3]), float(sys
 p = {"id": "%.3f,%.3f" % (lat, lon), "name": name, "detail": detail, "lat": lat, "lon": lon, "here": False}
 print("<?xml version='1.0' encoding='utf-8' standalone='yes' ?>\n<map>\n    <string name=\"places\">%s</string>\n    <boolean name=\"fahrenheit\" value=\"false\" />\n</map>" % html.escape(json.dumps([p])))
 PY
-  adb push /tmp/cielo.xml /data/local/tmp/cielo.xml >/dev/null
   adb shell am force-stop $PKG
-  adb shell run-as $PKG sh -c "mkdir -p shared_prefs && cp /data/local/tmp/cielo.xml shared_prefs/cielo.xml"
+  # Straight into the app's own folder through run-as (it can't read /data/local/tmp)
+  adb shell run-as $PKG mkdir -p shared_prefs
+  adb exec-in run-as $PKG sh -c "cat > shared_prefs/cielo.xml" < /tmp/cielo.xml
+  echo "settings now: $(adb shell run-as $PKG cat shared_prefs/cielo.xml </dev/null | grep -o 'name&quot;: &quot;[^&]*' | head -1)"
 }
 # name|detail|lat|lon|screen. Cover: 823 x 1920 at 320 dpi; main: 1503 x 1568 at 280 (the Fold's dp).
 # Read from descriptor 3, so the adb commands inside can't swallow the list.
