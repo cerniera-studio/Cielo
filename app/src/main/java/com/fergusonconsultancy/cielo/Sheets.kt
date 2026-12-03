@@ -44,12 +44,14 @@ object Bits {
 
 /**
  * A sheet that rises from the foot of the screen (on the main screen, the right half) on one
- * crisp deceleration, and leaves the same way. Tap outside it, press back, or Done to close.
+ * crisp deceleration, and leaves the same way. Tap outside it, press back, Done, or pull it down
+ * (from the handle, the title, or the body when it is scrolled to the top) to close.
  */
 @SuppressLint("ViewConstructor")
 open class Sheet(context: Context, title: String) : FrameLayout(context) {
     private val scrim = View(context).apply { setBackgroundColor(0x99000000.toInt()); alpha = 0f }
-    protected val panel = FrameLayout(context)
+    private lateinit var scroll: ScrollView
+    protected val panel: FrameLayout = PullFrame(context, { y -> y < scroll.top || scroll.scrollY <= Bits.run { context.dp(6f) } }, { scrim.alpha = it }, { close() })
     protected val body = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
     var onClosed: () -> Unit = {}
     var closing = false
@@ -64,7 +66,7 @@ open class Sheet(context: Context, title: String) : FrameLayout(context) {
                 val r = context.dp(28f); cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
             }
             panel.isClickable = true
-            val scroll = ScrollView(context).apply { isVerticalScrollBarEnabled = false; isFillViewport = false }
+            scroll = ScrollView(context).apply { isVerticalScrollBarEnabled = false; isFillViewport = false }
             val pad = context.dp(24f).toInt()
             body.setPadding(pad, pad, pad, pad)
             val head = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
@@ -75,6 +77,13 @@ open class Sheet(context: Context, title: String) : FrameLayout(context) {
             body.addView(head)
             scroll.addView(body)
             panel.addView(scroll, LayoutParams(-1, -2))
+            // The handle: a hairline bar at the top that the pull and a tap both answer
+            panel.addView(FrameLayout(context).apply {
+                contentDescription = "Close"
+                setOnClickListener { close() }
+                addView(View(context).apply { background = GradientDrawable().apply { setColor(Palette.HAIRLINE); cornerRadius = context.dp(2f) } },
+                    LayoutParams(context.dp(36f).toInt(), context.dp(4f).toInt(), Gravity.CENTER))
+            }, LayoutParams(-1, context.dp(22f).toInt(), Gravity.TOP))
             addView(panel, LayoutParams(-1, -2, Gravity.BOTTOM))
         }
     }
@@ -341,5 +350,74 @@ class SettingsSheet(
         r.addView(s)
         r.setOnClickListener { s.performClick() }
         r
+    }
+}
+
+/**
+ * A sheet's panel that takes a downward pull for itself, read in dispatchTouchEvent so it sees every
+ * touch before any child does: from the handle, the title, blank space, or the body at its top. A
+ * body scrolled down hands on to the pull once the finger brings it back to the top. Released past a
+ * third of its height, or flicked, the sheet closes; otherwise it settles back. (3 Dec 2026, the same
+ * behaviour as the Kit's sheet.)
+ */
+@SuppressLint("ViewConstructor")
+class PullFrame(c: Context, private val mayPull: (Float) -> Boolean, private val dim: (Float) -> Unit, private val close: () -> Unit) : FrameLayout(c) {
+    private val slop = android.view.ViewConfiguration.get(c).scaledTouchSlop
+    private val flingMin = android.view.ViewConfiguration.get(c).scaledMinimumFlingVelocity * 6
+    private var downX = 0f
+    private var downY = 0f
+    private var startY = 0f
+    private var allowed = false
+    private var dragging = false
+    private var vt: android.view.VelocityTracker? = null
+
+    private fun track(e: android.view.MotionEvent) {
+        val raw = android.view.MotionEvent.obtain(e); raw.setLocation(e.rawX, e.rawY); vt?.addMovement(raw); raw.recycle()
+    }
+
+    override fun dispatchTouchEvent(e: android.view.MotionEvent): Boolean {
+        when (e.actionMasked) {
+            android.view.MotionEvent.ACTION_DOWN -> {
+                downX = e.rawX; downY = e.rawY; dragging = false
+                allowed = mayPull(e.y)
+                vt?.recycle(); vt = android.view.VelocityTracker.obtain(); track(e)
+            }
+            android.view.MotionEvent.ACTION_MOVE -> {
+                track(e)
+                if (dragging) {
+                    val d = e.rawY - startY
+                    translationY = if (d >= 0f) d else d / 6f
+                    dim((1f - translationY.coerceAtLeast(0f) / height.coerceAtLeast(1)).coerceIn(0f, 1f))
+                    return true
+                }
+                if (!allowed && mayPull(e.y)) { allowed = true; downX = e.rawX; downY = e.rawY }
+                val dy = e.rawY - downY
+                if (allowed && dy > slop && dy > kotlin.math.abs(e.rawX - downX)) {
+                    dragging = true; startY = e.rawY
+                    animate().cancel()
+                    val cancel = android.view.MotionEvent.obtain(e); cancel.action = android.view.MotionEvent.ACTION_CANCEL
+                    super.dispatchTouchEvent(cancel); cancel.recycle()
+                    parent?.requestDisallowInterceptTouchEvent(true)
+                    return true
+                }
+            }
+            android.view.MotionEvent.ACTION_UP -> if (dragging) {
+                vt?.computeCurrentVelocity(1000)
+                val v = vt?.yVelocity ?: 0f
+                vt?.recycle(); vt = null; dragging = false
+                if (translationY > height / 3f || v > flingMin) { performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK); close() }
+                else settle()
+                return true
+            }
+            android.view.MotionEvent.ACTION_CANCEL -> if (dragging) { vt?.recycle(); vt = null; dragging = false; settle(); return true }
+        }
+        val handled = super.dispatchTouchEvent(e)
+        if (e.actionMasked == android.view.MotionEvent.ACTION_UP || e.actionMasked == android.view.MotionEvent.ACTION_CANCEL) { vt?.recycle(); vt = null }
+        return if (e.actionMasked == android.view.MotionEvent.ACTION_DOWN) true else handled
+    }
+
+    private fun settle() {
+        animate().translationY(0f).setDuration(260).setInterpolator(Tween.EASE).start()
+        dim(1f)
     }
 }
