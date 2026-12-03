@@ -34,7 +34,7 @@ ornament. A rotation is not a fold and plays nothing.
 | Slide on the curve | Travel through the hours |
 | Tap a day | That day's curve; tap again or *Back to today* to return |
 | Swipe sideways | The next place; the page stretches and gathers like a membrane |
-| Pull down | Refresh: the hairline at the top fills, a click when release will refresh |
+| Pull down | Refresh, and where you are: the hairline at the top fills; a tap and a soft note when release will refresh, a bead of light while it fetches, a lower note when it lands |
 | Tap the place name | Places: search, use my location, remove |
 
 ## Building

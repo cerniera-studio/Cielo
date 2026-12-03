@@ -32,6 +32,9 @@ class MainActivity : Activity() {
     private var sheet: Sheet? = null
     private var bottomInset = 0
     private var arrived = false
+    private val feel by lazy { Feel(this) }
+    /** The place a pull asked for: when its forecast lands, the answering note plays. */
+    private var pulledFor: String? = null
 
     override fun onCreate(saved: Bundle?) {
         super.onCreate(saved)
@@ -62,7 +65,8 @@ class MainActivity : Activity() {
         sky.forecastOf = { forecasts[it.id] }
         sky.onPlaces = { showPlaces() }
         sky.onSettings = { showSettings() }
-        sky.onRefresh = { refresh(it, force = true) }
+        sky.onRefresh = { pulled(it) }
+        sky.onArmed = { with(Store) { feel.armed(haptics, pullSound) } }
         sky.onPage = { with(Store) { page = it } }
         applySettings()
         sky.setPage(with(Store) { page })
@@ -88,12 +92,15 @@ class MainActivity : Activity() {
 
     private fun refresh(p: Place, force: Boolean = false) {
         if (p.id in busy || (!force && !stale(p))) return
+        // The place that follows you waits for the fix, so it isn't fetched for where you were
+        if (p.here && following && !force) return
         busy += p.id; push()
         io.execute {
             val f = runCatching { Weather.refresh(this, p) }.getOrNull()
             main.post {
                 busy -= p.id
                 if (f != null) { forecasts[p.id] = f; failed -= p.id } else failed += p.id
+                if (pulledFor == p.id) { pulledFor = null; if (f != null) with(Store) { feel.landed(pullSound) } }
                 push()
                 if (f != null && !arrived) { arrived = true; sky.arrive() }
                 (sheet as? PlacesSheet)?.render()
@@ -112,14 +119,32 @@ class MainActivity : Activity() {
         sky.refreshData()
     }
 
+    /** A pull: the page's forecast, and where you are now if Cielo may know it. */
+    private fun pulled(p: Place) {
+        pulledFor = p.id
+        if (p.here && mayLocate()) follow(refreshHere = true)
+        else { refresh(p, force = true); follow() }
+    }
+
     private val ticker = object : Runnable {
-        override fun run() { refreshAll(); sky.invalidate(); main.postDelayed(this, 60_000) }
+        override fun run() {
+            // While the app is open, the place that follows you is checked every quarter of an hour
+            if (System.currentTimeMillis() - lastFix > 15 * 60_000) follow()
+            refreshAll(); sky.invalidate(); main.postDelayed(this, 60_000)
+        }
     }
 
     override fun onResume() {
         super.onResume()
         hinge.start()
+        // Opening the app is the moment you most likely moved (Sheffield, 28 Nov 2026)
+        if (System.currentTimeMillis() - lastFix > 2 * 60_000) follow()
         main.removeCallbacks(ticker); main.post(ticker)
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        feel.release()
     }
 
     override fun onPause() {
@@ -203,12 +228,18 @@ class MainActivity : Activity() {
         if (s != null && !s.closing) s.close() else @Suppress("DEPRECATION") super.onBackPressed()
     }
 
-    // ---- location, only when asked for ----
+    // ---- location ----
+    // Asked for once, from Places ("Use my location"). After that the place it makes follows you:
+    // re-checked when Cielo opens, every quarter of an hour while it's open, and on a pull.
     private var locating: PlacesSheet? = null
+    private var following = false
+    private var lastFix = 0L
+
+    private fun mayLocate() = checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
 
     private fun askLocation(ps: PlacesSheet) {
         locating = ps
-        if (checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED) locate(ps)
+        if (mayLocate()) locate(ps)
         else requestPermissions(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION), 7)
     }
 
@@ -219,24 +250,15 @@ class MainActivity : Activity() {
         else ps.say("Location is off for Cielo. Search for the place instead, or allow location in the phone's settings.")
     }
 
-    @Suppress("MissingPermission")
+    /** "Use my location" in Places: makes the place that follows you, or moves it here. */
     private fun locate(ps: PlacesSheet) {
         ps.say("Finding where you are")
-        val lm = getSystemService(LocationManager::class.java)
-        val provider = listOf(LocationManager.FUSED_PROVIDER, LocationManager.NETWORK_PROVIDER, LocationManager.GPS_PROVIDER)
-            .firstOrNull { runCatching { lm.isProviderEnabled(it) }.getOrDefault(false) }
-        if (provider == null) { ps.say("Location services are off. Turn them on, or search for the place instead."); return }
-        var done = false
-        fun use(loc: Location?) {
-            if (done) return
-            done = true
-            if (loc == null) { ps.say("Couldn't find where you are. Search for the place instead."); return }
+        val ok = fix { loc ->
+            if (loc == null) { ps.say("Couldn't find where you are. Search for the place instead."); return@fix }
             io.execute {
-                val name = runCatching {
-                    @Suppress("DEPRECATION")
-                    Geocoder(this, Locale.UK).getFromLocation(loc.latitude, loc.longitude, 1)?.firstOrNull()?.let { it.locality ?: it.subAdminArea }
-                }.getOrNull() ?: "Here"
+                val name = nameOf(loc, null)
                 main.post {
+                    lastFix = System.currentTimeMillis()
                     val p = Place("here", name, "Your location", loc.latitude, loc.longitude, here = true)
                     val at = places.indexOfFirst { it.here }
                     if (at >= 0) { places[at] = p; forecasts.remove("here") } else places.add(0, p)
@@ -247,9 +269,76 @@ class MainActivity : Activity() {
                 }
             }
         }
-        runCatching { lm.getCurrentLocation(provider, null, mainExecutor) { use(it) } }
-            .onFailure { use(runCatching { lm.getLastKnownLocation(provider) }.getOrNull()) }
-        main.postDelayed({ if (!done) use(runCatching { lm.getLastKnownLocation(provider) }.getOrNull()) }, 12_000)
+        if (!ok) ps.say("Location services are off. Turn them on, or search for the place instead.")
     }
+
+    /**
+     * Quietly moves the place that follows you to where the phone is. Only when that place exists
+     * and location was allowed: Cielo never asks for it here. A move under 3 km is left alone, since a
+     * coarse fix wanders that much; the name is still corrected. [refreshHere] fetches its forecast
+     * even when it hasn't moved (a pull on that page).
+     */
+    private fun follow(refreshHere: Boolean = false) {
+        val old = places.firstOrNull { it.here } ?: return
+        if (!mayLocate()) { if (refreshHere) refresh(old, force = true); return }
+        if (following) return
+        following = true; lastFix = System.currentTimeMillis()
+        sky.locating = true; sky.invalidate()
+        fun finish(p: Place?, moved: Boolean) {
+            following = false; sky.locating = false
+            val now = p ?: places.firstOrNull { it.here }
+            if (now != null) refresh(now, force = moved || refreshHere)
+            push()
+        }
+        val ok = fix { loc ->
+            if (loc == null) { finish(null, false); return@fix }
+            val d = FloatArray(1)
+            Location.distanceBetween(old.lat, old.lon, loc.latitude, loc.longitude, d)
+            val moved = d[0] > 3_000f
+            io.execute {
+                val name = nameOf(loc, old.name.takeIf { !moved })
+                main.post {
+                    val at = places.indexOfFirst { it.here }
+                    if (at < 0) { finish(null, false); return@post }
+                    val p = if (moved) Place("here", name, "Your location", loc.latitude, loc.longitude, here = true)
+                            else Place("here", name, "Your location", old.lat, old.lon, here = true)
+                    if (moved || name != old.name) {
+                        places[at] = p
+                        if (moved) forecasts.remove("here")
+                        Store.savePlaces(this, places)
+                        sky.places = places
+                    }
+                    finish(p, moved)
+                    (sheet as? PlacesSheet)?.render()
+                }
+            }
+        }
+        if (!ok) finish(null, false)
+    }
+
+    /** One coarse fix, answered on the main thread, or null after 12 s. False if location is off. */
+    @Suppress("MissingPermission")
+    private fun fix(use: (Location?) -> Unit): Boolean {
+        val lm = getSystemService(LocationManager::class.java)
+        val provider = listOf(LocationManager.FUSED_PROVIDER, LocationManager.NETWORK_PROVIDER, LocationManager.GPS_PROVIDER)
+            .firstOrNull { runCatching { lm.isProviderEnabled(it) }.getOrDefault(false) } ?: return false
+        var done = false
+        fun once(loc: Location?) { if (!done) { done = true; use(loc) } }
+        runCatching { lm.getCurrentLocation(provider, null, mainExecutor) { once(it) } }
+            .onFailure { once(runCatching { lm.getLastKnownLocation(provider) }.getOrNull()) }
+        main.postDelayed({ if (!done) once(runCatching { lm.getLastKnownLocation(provider) }.getOrNull()) }, 12_000)
+        return true
+    }
+
+    /**
+     * The town or city, not the county: a coarse fix often lands between addresses, and the first
+     * answer then names only the county ("West Yorkshire"), so the first few are read for a town.
+     * Network work: never on the main thread.
+     */
+    private fun nameOf(loc: Location, keep: String?): String = runCatching {
+        @Suppress("DEPRECATION")
+        val all = Geocoder(this, Locale.UK).getFromLocation(loc.latitude, loc.longitude, 5).orEmpty()
+        all.firstNotNullOfOrNull { it.locality } ?: all.firstNotNullOfOrNull { it.subLocality } ?: keep ?: all.firstNotNullOfOrNull { it.subAdminArea }
+    }.getOrNull() ?: keep ?: "Here"
 
 }
