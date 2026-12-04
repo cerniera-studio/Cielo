@@ -269,6 +269,11 @@ object Store {
         get() = prefs(this).getBoolean("haptics", true)
         set(v) = prefs(this).edit().putBoolean("haptics", v).apply()
 
+    /** A note, like a drop on glass, when a pull will refresh, and a lower one when it lands. */
+    var Context.pullSound: Boolean
+        get() = prefs(this).getBoolean("pull_sound", true)
+        set(v) = prefs(this).edit().putBoolean("pull_sound", v).apply()
+
     /** Fluido: the screen leads with what matters today (rain or light). Rule of trust 5: it can be turned off. */
     var Context.arrange: Boolean
         get() = prefs(this).getBoolean("arrange", true)

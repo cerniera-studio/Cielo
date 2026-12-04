@@ -49,6 +49,10 @@ class SkyView(context: Context) : View(context) {
     var onPlaces: () -> Unit = {}
     var onSettings: () -> Unit = {}
     var onRefresh: (Place) -> Unit = {}
+    /** The pull has gone far enough that letting go will refresh: the activity plays the feel. */
+    var onArmed: () -> Unit = {}
+    /** Finding where the phone is, for the place that follows you. */
+    var locating = false
     var onPage: (Int) -> Unit = {}
 
     var topInset = 0f
@@ -205,6 +209,7 @@ class SkyView(context: Context) : View(context) {
         yb = week.bottom
         val rows = (0 until n).map { RectF(bL, yb + it * rowH, bR, yb + (it + 1) * rowH) }
         yb += n * rowH + if (n > 0) gapNow else 0f
+        if (!wide) yb = clearOfFold(yb, kinds, tileH)
 
         val across = if (wide) acrossWide else 2
         val tiles = placeTiles(kinds, bL, bR, across, tileH, yb)
@@ -215,6 +220,18 @@ class SkyView(context: Context) : View(context) {
         val settingsBtn = RectF(placesBtn.right, foot.top, placesBtn.right + 110 * dp, foot.top + 44 * dp)
         val h = max(aBottom + 24 * dp, foot.bottom) + bottomInset
         return Lay(wide, crease, aL, aR, bL, bR, header, hero, verdict, vLines, curve, plot, week, weekLines, rows, tiles, foot, placesBtn, settingsBtn, h, fig)
+    }
+
+    /**
+     * Where the Now block starts on a page whose week fills the glass. Either its label and first
+     * row of tiles show whole at rest, or it starts just under the glass, so a sliver of "NOW" never
+     * shows beneath the last day (3 Dec 2026: it peeked under Wednesday on the cover).
+     */
+    private fun clearOfFold(top: Float, kinds: List<Tile>, tileH: Float): Float {
+        if (kinds.isEmpty()) return top
+        val hh = height.toFloat()
+        val whole = top + 22 * dp + tileH <= hh - bottomInset
+        return if (top < hh && !whole) hh + 6 * dp else top
     }
 
     /** Tiles under [top] (which leaves room for the "Now" label), [across] to a row; an odd last tile in pairs spans. */
@@ -267,7 +284,7 @@ class SkyView(context: Context) : View(context) {
         val week = RectF(bL, top + 10 * dp, bR, top + 10 * dp + 20 * dp + weekLines.size * ink.body.textSize * 1.3f + 4 * dp)
         val rowH = if (n == 0) 52 * dp else ((bottom - week.bottom) / n).coerceIn(34 * dp, 52 * dp)
         val rows = (0 until n).map { RectF(bL, week.bottom + it * rowH, bR, week.bottom + (it + 1) * rowH) }
-        var yb = week.bottom + n * rowH + if (n > 0) 26 * dp else 0f
+        var yb = clearOfFold(week.bottom + n * rowH + if (n > 0) 26 * dp else 0f, kinds, 112 * dp)
 
         // Below the fold, under the week: the tiles and the way to Places and Settings
         val tiles = placeTiles(kinds, bL, bR, 2, 112 * dp, yb)
@@ -381,6 +398,7 @@ class SkyView(context: Context) : View(context) {
         entrance?.let { if (it.over(900f)) entrance = null else moving = true }
         morph?.let { if (it.done) { morph = null; fromFrac = null } else moving = true }
         if (now < dotsUntil) moving = true
+        if (refreshing()) moving = true
 
         c.drawColor(Palette.GROUND)
         if (places.isEmpty()) return
@@ -889,9 +907,11 @@ class SkyView(context: Context) : View(context) {
         }
     }
 
+    private fun refreshing() = places.isNotEmpty() && (places[page].id in busy || (locating && places[page].here))
+
     private fun drawPull(c: Canvas) {
         val x = pull.x
-        if (x < 0.5f) return
+        if (x < 0.5f) { drawRefreshing(c); return }
         val L = layFor(page)
         val share = (x / threshold()).coerceIn(0f, 1f)
         val cx = (L.aL + L.aR) / 2; val half = (L.aR - L.aL) / 2 * share
@@ -901,11 +921,32 @@ class SkyView(context: Context) : View(context) {
         c.drawLine(cx - half, y, cx + half, y, line)
     }
 
+    /**
+     * While the forecast is on its way, the same hairline carries a short bead of light back and
+     * forth, slow and faint, so a pull is seen to have been heard. It goes as soon as the data lands.
+     */
+    private fun drawRefreshing(c: Canvas) {
+        if (!refreshing()) return
+        val L = layFor(page)
+        val l = L.aL; val r = L.aR; val span = r - l
+        val t = (SystemClock.uptimeMillis() % 1800L) / 1800f
+        val p = 0.5f - 0.5f * kotlin.math.cos(t * 2 * Math.PI.toFloat())   // eased there and back
+        val seg = span * 0.18f
+        val cx = l + seg / 2 + (span - seg) * p
+        val y = topInset + 4 * dp
+        line.strokeWidth = 1.2f * dp
+        line.color = alpha(Palette.IVORY, 0.12f)
+        c.drawLine(l, y, r, y, line)
+        line.color = alpha(Palette.CHAMPAGNE, 0.85f)
+        c.drawLine(cx - seg / 2, y, cx + seg / 2, y, line)
+    }
+
     private fun threshold() = 76 * dp
 
     private val clock = SimpleDateFormat("HH:mm", Locale.UK)
 
     private fun statusStamp(p: Place, f: Forecast?): String = when {
+        locating && p.here -> "Finding you"
         p.id in busy -> "Updating"
         f == null -> ""
         else -> {
@@ -982,7 +1023,7 @@ class SkyView(context: Context) : View(context) {
                             val lim = 150 * dp
                             pull.snap(lim * (1f - exp(-pullRaw / lim)))
                             val nowArmed = pull.x >= threshold()
-                            if (nowArmed != armed) { armed = nowArmed; if (armed) tick(HapticFeedbackConstants.CONTEXT_CLICK) }
+                            if (nowArmed != armed) { armed = nowArmed; if (armed) onArmed() }
                         } else {
                             scroll = (scroll + d).coerceIn(0f, maxScroll())
                             vt?.computeCurrentVelocity(1); feelSpeed(abs(vt?.yVelocity ?: 0f))
