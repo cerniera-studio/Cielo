@@ -33,7 +33,7 @@ object Approdo {
         val stamp get() = "$start|$placeName|${temp.roundToInt()}|$code|$rain"
     }
 
-    private const val CACHE = "approdo"
+    private const val CACHE = "approdo_there"
     private const val DEBUG = "approdo_debug"
     private const val FRESH = 30 * 60_000L
 
