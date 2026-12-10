@@ -93,12 +93,15 @@ object Approdo {
             n("precipitation_probability"), now)
     }
 
-    /** The town, from the map (the phone's Geocoder), or else from the diary's own words. */
+    /**
+     * The town, from the map (the phone's Geocoder), or else from the diary's own words. Never the
+     * county: "Greater Manchester" crowded the turned cover down to the temperature alone (10 Dec).
+     */
     private fun placeName(c: Context, l: Landing): String {
         val town = runCatching {
             if (!Geocoder.isPresent()) null
             else @Suppress("DEPRECATION") Geocoder(c, Locale.UK).getFromLocation(l.lat, l.lon, 1)?.firstOrNull()
-                ?.let { it.locality ?: it.subAdminArea }
+                ?.locality
         }.getOrNull()
         return town?.takeIf { it.isNotBlank() } ?: shortPlace(l.where)
     }
