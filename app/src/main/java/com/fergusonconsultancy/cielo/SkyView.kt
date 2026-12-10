@@ -54,6 +54,9 @@ class SkyView(context: Context) : View(context) {
     /** Finding where the phone is, for the place that follows you. */
     var locating = false
     var onPage: (Int) -> Unit = {}
+    /** Approdo: the weather at the next event's place, at its time, and the page that carries it. */
+    var approdo: Approdo.There? = null
+    var approdoPage = -1
 
     var topInset = 0f
     var bottomInset = 0f
@@ -75,15 +78,19 @@ class SkyView(context: Context) : View(context) {
         val curve: RectF, val plot: RectF, val week: RectF, val weekLines: List<String>, val rows: List<RectF>,
         val tiles: List<Pair<Tile, RectF>>, val foot: RectF, val placesBtn: RectF, val settingsBtn: RectF,
         val height: Float, val fig: Float,
+        /** Approdo's line, the foot of the glance, when this page carries it. */
+        val approdo: RectF? = null,
     )
 
     private val lays = HashMap<String, Lay>()
 
-    private fun key(p: Place, f: Forecast?) = "${p.id}|${f?.fetched}|$arrangeOn|$width|$height|${units.fahrenheit}|$topInset|$bottomInset|$leftInset|$rightInset|${p.id in failed}"
+    private fun landsOn(i: Int) = i == approdoPage && approdo != null
+
+    private fun key(i: Int, p: Place, f: Forecast?) = "${if (landsOn(i)) approdo?.stamp else ""}|${p.id}|${f?.fetched}|$arrangeOn|$width|$height|${units.fahrenheit}|$topInset|$bottomInset|$leftInset|$rightInset|${p.id in failed}"
 
     private fun layFor(i: Int): Lay {
         val p = places[i]; val f = forecastOf(p)
-        return lays.getOrPut(key(p, f)) { layout(f, p.id in failed).also { if (i == page) record(it) } }.also { if (lays.size > 24) lays.clear() }
+        return lays.getOrPut(key(i, p, f)) { layout(f, p.id in failed, landsOn(i) && f != null).also { if (i == page) record(it) } }.also { if (lays.size > 24) lays.clear() }
     }
 
     private val debuggable = (context.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
@@ -94,7 +101,7 @@ class SkyView(context: Context) : View(context) {
         fun r(x: RectF) = "[${x.left.toInt()},${x.top.toInt()},${x.right.toInt()},${x.bottom.toInt()}]"
         val json = "{\"plot\":${r(L.plot)},\"header\":${r(L.header)},\"rows\":[${L.rows.joinToString(",") { r(it) }}]," +
             "\"settings\":${r(L.settingsBtn)},\"places\":${r(L.placesBtn)},\"curve\":${r(L.curve)},\"hero\":${r(L.hero)},\"verdict\":${r(L.verdict)}," +
-            "\"tiles\":[${L.tiles.joinToString(",") { r(it.second) }}],\"density\":${dp}," +
+            "\"tiles\":[${L.tiles.joinToString(",") { r(it.second) }}],\"approdo\":${L.approdo?.let { r(it) } ?: "null"},\"density\":${dp}," +
             "\"view\":${height},\"bottomInset\":${bottomInset.toInt()},\"height\":${L.height.toInt()},\"wide\":${L.wide}}"
         runCatching { java.io.File(context.filesDir, "layout.json").writeText(json) }
     }
@@ -131,7 +138,7 @@ class SkyView(context: Context) : View(context) {
      *    glass, so no dead band is left under them.
      * Below the fold only the extras (the Now tiles, Places, Settings), reached by a scroll.
      */
-    private fun layout(f: Forecast?, failedNow: Boolean): Lay {
+    private fun layout(f: Forecast?, failedNow: Boolean, landing: Boolean = false): Lay {
         val w = width.toFloat(); val hh = height.toFloat()
         val avail = hh - topInset - bottomInset
         val wide = w >= 600 * dp
@@ -143,7 +150,8 @@ class SkyView(context: Context) : View(context) {
         val kinds = tilesFor(f)
         val tileGap = 10 * dp
 
-        if (band) return bandLayout(f, failedNow, left, right, crease, n, kinds)
+        val aH = if (landing) APPRODO_H * dp else 0f
+        if (band) return bandLayout(f, failedNow, left, right, crease, n, kinds, aH)
 
         val aL = left; val aR = if (wide) crease - pad * 0.8f else right
         val bL = if (wide) crease + pad * 0.8f else aL; val bR = right
@@ -155,7 +163,7 @@ class SkyView(context: Context) : View(context) {
         var fig = 150 * dp
         var heroH = capHeight(ink.figure) + 26 * dp
         val vLines = if (f == null) wrap(statusLine(null, failedNow), ink.statement, aW, 3) else wrap(Weather.verdict(f), ink.statement, aW, 2)
-        val vH = vLines.size * ink.statement.textSize * 1.22f + 10 * dp + ink.meta.textSize * 1.3f
+        val vH = vLines.size * ink.statement.textSize * 1.22f + 10 * dp + ink.meta.textSize * 1.3f + aH
         val weekLines = if (f == null) emptyList() else wrap(Weather.weekLine(f), ink.body, bW, 2)
         val weekH = 22 * dp + weekLines.size * ink.body.textSize * 1.3f + 8 * dp
         val topA = topInset + 10 * dp + 44 * dp + 6 * dp + heroH + 4 * dp + vH  // header, hero, verdict
@@ -219,7 +227,8 @@ class SkyView(context: Context) : View(context) {
         val placesBtn = RectF(bL - 8 * dp, foot.top, bL + 90 * dp, foot.top + 44 * dp)
         val settingsBtn = RectF(placesBtn.right, foot.top, placesBtn.right + 110 * dp, foot.top + 44 * dp)
         val h = max(aBottom + 24 * dp, foot.bottom) + bottomInset
-        return Lay(wide, crease, aL, aR, bL, bR, header, hero, verdict, vLines, curve, plot, week, weekLines, rows, tiles, foot, placesBtn, settingsBtn, h, fig)
+        return Lay(wide, crease, aL, aR, bL, bR, header, hero, verdict, vLines, curve, plot, week, weekLines, rows, tiles, foot, placesBtn, settingsBtn, h, fig,
+            if (aH > 0f) RectF(aL, verdict.bottom - aH, aR, verdict.bottom) else null)
     }
 
     /**
@@ -250,7 +259,7 @@ class SkyView(context: Context) : View(context) {
     }
 
     /** The cover held sideways: the glance, the day and the week side by side, each fitted to the height. */
-    private fun bandLayout(f: Forecast?, failedNow: Boolean, left: Float, right: Float, crease: Float, n: Int, kinds: List<Tile>): Lay {
+    private fun bandLayout(f: Forecast?, failedNow: Boolean, left: Float, right: Float, crease: Float, n: Int, kinds: List<Tile>, aH: Float = 0f): Lay {
         val hh = height.toFloat()
         val gutter = 30 * dp
         val total = right - left - 2 * gutter
@@ -264,7 +273,7 @@ class SkyView(context: Context) : View(context) {
 
         // The glance: name, figure, verdict; the figure gives way if the glass is very short
         val vLines = if (f == null) wrap(statusLine(null, failedNow), ink.statement, aW, 3) else wrap(Weather.verdict(f), ink.statement, aW, 2)
-        val vH = vLines.size * ink.statement.textSize * 1.22f + 10 * dp + ink.meta.textSize * 1.3f
+        val vH = vLines.size * ink.statement.textSize * 1.22f + 10 * dp + ink.meta.textSize * 1.3f + aH
         val header = RectF(aL, top, aR, top + 40 * dp)
         val capFull = capHeight(ink.figure)
         val roomHero = bottom - header.bottom - 6 * dp - vH - 10 * dp
@@ -293,7 +302,8 @@ class SkyView(context: Context) : View(context) {
         val placesBtn = RectF(bL - 8 * dp, foot.top, bL + 90 * dp, foot.top + 44 * dp)
         val settingsBtn = RectF(placesBtn.right, foot.top, placesBtn.right + 110 * dp, foot.top + 44 * dp)
         val h = max(max(curve.bottom, verdict.bottom) + 10 * dp, foot.bottom) + bottomInset
-        return Lay(true, crease, aL, aR, bL, bR, header, hero, verdict, vLines, curve, plot, week, weekLines, rows, tiles, foot, placesBtn, settingsBtn, h, fig)
+        return Lay(true, crease, aL, aR, bL, bR, header, hero, verdict, vLines, curve, plot, week, weekLines, rows, tiles, foot, placesBtn, settingsBtn, h, fig,
+            if (aH > 0f) RectF(aL, verdict.bottom - aH, aR, verdict.bottom) else null)
     }
 
     // ---- motion state ----
@@ -563,6 +573,7 @@ class SkyView(context: Context) : View(context) {
             // A narrow column (the cover held sideways) drops "feels" before it cuts a word
             val subFit = if (ink.meta.measureText(sub) <= r.width()) sub else fit(sub.substringBefore(" · feels"), ink.meta, r.width())
             c.drawText(subFit, r.left, y - ink.statement.textSize * 1.22f + ink.meta.textSize * 1.3f + 10 * dp, ink.meta)
+            L.approdo?.let { a -> approdo?.let { t -> drawApprodo(c, a, t, ea) } }
             c.restoreToCount(save)
         }
 
@@ -634,6 +645,24 @@ class SkyView(context: Context) : View(context) {
             c.restoreToCount(save)
         }
         ink.primary.color = Palette.IVORY
+    }
+
+    /**
+     * Approdo: one line at the foot of the glance, the sky's glyph then the words:
+     * "Manchester at 14:00 · 9°, light rain, 70% chance". The longest form that fits is drawn.
+     */
+    private fun drawApprodo(c: Canvas, a: RectF, t: Approdo.There, ea: Float) {
+        val (words, sky) = Weather.describe(t.code, t.isDay)
+        val g = 15 * dp
+        val base = a.bottom - 6 * dp
+        Glyphs.draw(c, sky, t.isDay, a.left + g / 2, base - capHeight(ink.meta) / 2, g, dp, ea)
+        val x = a.left + g + 8 * dp
+        val room = a.right - x
+        val options = Approdo.lines(t.placeName, Approdo.dayWord(t.start, System.currentTimeMillis()), Approdo.clock(t.start), units.t(t.temp), words, t.rain)
+        val s = options.firstOrNull { ink.meta.measureText(it) <= room } ?: fit(options.last(), ink.meta, room)
+        ink.meta.color = alpha(Palette.IVORY, 0.82f * ea)
+        c.drawText(s, x, base, ink.meta)
+        ink.meta.color = Palette.MUTED
     }
 
     private val curvePath = Path()
@@ -1126,9 +1155,18 @@ class SkyView(context: Context) : View(context) {
         if (places.isEmpty()) return
         val p = places[page]; val f = forecastOf(p)
         contentDescription = if (f == null) "${p.name}. ${statusLine(p, p.id in failed)}"
-        else "${p.name}, ${units.t(f.temp)}, ${Weather.describe(f.code, f.isDay).first}. ${Weather.verdict(f)}. ${Weather.weekLine(f)}"
+        else "${p.name}, ${units.t(f.temp)}, ${Weather.describe(f.code, f.isDay).first}. ${Weather.verdict(f)}. " +
+            (approdo?.takeIf { landsOn(page) }?.let { t ->
+                Approdo.lines(t.placeName, Approdo.dayWord(t.start, System.currentTimeMillis()), Approdo.clock(t.start), units.t(t.temp),
+                    Weather.describe(t.code, t.isDay).first, t.rain).first() + ". "
+            } ?: "") + Weather.weekLine(f)
     }
 
     @Suppress("unused")
     private fun dist(a: Float, b: Float) = sqrt(a * a + b * b)
+
+    companion object {
+        /** Approdo's line under the glance, in dp. */
+        const val APPRODO_H = 22f
+    }
 }

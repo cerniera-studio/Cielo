@@ -284,6 +284,11 @@ object Store {
         get() = prefs(this).getBoolean("share_rain", true)
         set(v) = prefs(this).edit().putBoolean("share_rain", v).apply()
 
+    /** Approdo: the weather at the next diary event's place, at its time, under the glance. */
+    var Context.approdo: Boolean
+        get() = prefs(this).getBoolean("approdo", true)
+        set(v) = prefs(this).edit().putBoolean("approdo", v).apply()
+
     var Context.page: Int
         get() = prefs(this).getInt("page", 0)
         set(v) = prefs(this).edit().putInt("page", v).apply()

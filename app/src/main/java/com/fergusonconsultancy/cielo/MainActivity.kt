@@ -75,12 +75,15 @@ class MainActivity : Activity() {
         // so inside a pop-up window it can't be tapped by position)
         if ((applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0 &&
             intent?.getStringExtra("open") == "places") root.post { showPlaces() }
+        // Tests only, debug builds: --es landing "Title|Place|lat|lon|minutes" stands in for Partenza
+        intent?.getStringExtra("landing")?.let { Approdo.inject(this, it) }
     }
 
     private fun applySettings() = with(Store) {
         sky.units = Units(fahrenheit, windUnit)
         sky.hapticsOn = haptics
         sky.concentratoOn = concentrato
+        land()
         sky.arrangeOn = arrange
         if (shareRain) RainJob.schedule(this@MainActivity) else RainJob.cancel(this@MainActivity)
         runCatching { contentResolver.notifyChange(RainProvider.URI, null) }
@@ -108,6 +111,29 @@ class MainActivity : Activity() {
         }
     }
 
+    /**
+     * Approdo: the next event's place from Partenza, the weather there at its time, shown on the
+     * page for where you are (or the first page). Cheap when nothing changed: the answer is kept
+     * for half an hour.
+     */
+    private var landing = false
+    private fun land() {
+        if (!with(Store) { approdo }) { sky.approdo = null; sky.approdoPage = -1; sky.refreshData(); return }
+        if (landing) return
+        landing = true
+        io.execute {
+            val t = runCatching { Approdo.landing(this)?.let { Approdo.there(this, it) } }.getOrNull()
+            main.post {
+                landing = false
+                val pageFor = places.indexOfFirst { it.here }.takeIf { it >= 0 } ?: 0
+                if (sky.approdo?.stamp != t?.stamp || sky.approdoPage != pageFor) {
+                    sky.approdo = t; sky.approdoPage = if (t == null) -1 else pageFor
+                    sky.refreshData()
+                }
+            }
+        }
+    }
+
     private fun refreshAll() {
         // The place on screen first, then the rest
         places.getOrNull(sky.page)?.let { refresh(it) }
@@ -130,7 +156,7 @@ class MainActivity : Activity() {
         override fun run() {
             // While the app is open, the place that follows you is checked every quarter of an hour
             if (System.currentTimeMillis() - lastFix > 15 * 60_000) follow()
-            refreshAll(); sky.invalidate(); main.postDelayed(this, 60_000)
+            refreshAll(); land(); sky.invalidate(); main.postDelayed(this, 60_000)
         }
     }
 

@@ -13,6 +13,10 @@ Android app under Bellezza Necessaria. Ferguson Consultancy Designs.
 - **The week:** seven days on one scale. Tap a day and the curve flows into that day's hours.
 - **Now:** wind, sun and feels-like always; rain, UV, air quality and visibility only on days
   they matter.
+- **Approdo** (10 Dec 2026): when the next diary event has a place, one line at the foot of the
+  glance gives the weather there at the event's time ("Manchester at 14:00 · 9°, light rain, 70%
+  chance"). The event and its place come from Partenza (hosted by Fold Widgets, through the Kit);
+  Cielo reads no calendar. On the page for where you are, or the first page. A switch in Settings.
 
 ## The light
 

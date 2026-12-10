@@ -255,6 +255,7 @@ class SettingsSheet(
                 order.at("Fluido", Tier.FAMILY)
                 body.addView(c.label("Fluido"))
                 body.addView(toggle("Arrange by today", "On a wet day the rain leads; on a clear one, the light. One line under the glance says why.", c.arrange) { c.arrange = it; changed() })
+                body.addView(toggle("Approdo", "When your next diary event has a place, the weather there at its time sits under the glance. The place comes from Partenza in Fold Widgets.", c.approdo) { c.approdo = it; changed() })
                 body.addView(toggle("Share rain", "Your other Cerniera apps can see when rain is next due here, and how likely. Only times and chances, never the place.", c.shareRain) { c.shareRain = it; changed() })
                 order.at("Motion", Tier.LOOK)
                 body.addView(c.label("Motion"))

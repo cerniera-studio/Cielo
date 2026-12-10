@@ -97,6 +97,27 @@ shape 20-cover-landscape 823x1920 320 1
 shape 21-main-portrait 1503x1568 280 0
 shape 22-main-landscape 1503x1568 280 1
 shape 23-short-portrait 1080x1920 420 0
+# Approdo: a diary event in Manchester in three hours stands in for Partenza (debug builds only).
+# The line sits at the foot of the glance in every shape, and the whole week stays in view.
+adb shell am start -W -n $PKG/.MainActivity --es landing "Interview|Deansgate, Manchester M3 2BW|53.4794|-2.2453|180" >/dev/null; sleep 3
+approdo() {
+  python3 - "$1" "$(lay)" <<'PY'
+import sys,json
+name=sys.argv[1]; d=json.loads(sys.argv[2]); a=d.get("approdo"); lim=d["view"]-d["bottomInset"]
+if not a: print(f"::error::{name}: no Approdo line laid out")
+elif a[3]>lim: print(f"::error::{name}: the Approdo line ends at {a[3]}, view ends at {lim}")
+else: print(f"::notice::{name}: Approdo line at {a}")
+PY
+}
+for spec in "24-approdo-cover-portrait 823x1920 320 0" "25-approdo-cover-landscape 823x1920 320 1" \
+            "26-approdo-main-portrait 1503x1568 280 0" "27-approdo-main-landscape 1503x1568 280 1"; do
+  set -- $spec
+  shape $1 $2 $3 $4
+  for i in $(seq 1 10); do lay | grep -q '"approdo":\[' && break; sleep 1; done
+  shot $1; check $1; approdo $1
+done
+echo "::notice::with Approdo: $(desc)"
+adb shell am start -W -n $PKG/.MainActivity --es landing none >/dev/null; sleep 2
 adb shell settings put system user_rotation 0
 adb shell wm size reset; adb shell wm density reset; sleep 2
 adb shell am force-stop $PKG; adb shell am start -W -n $PKG/.MainActivity >/dev/null; sleep 6
