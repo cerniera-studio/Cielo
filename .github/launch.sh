@@ -99,7 +99,10 @@ shape 22-main-landscape 1503x1568 280 1
 shape 23-short-portrait 1080x1920 420 0
 # Approdo: a diary event in Manchester in three hours stands in for Partenza (debug builds only).
 # The line sits at the foot of the glance in every shape, and the whole week stays in view.
-adb shell am start -W -n $PKG/.MainActivity --es landing "Interview|Deansgate, Manchester M3 2BW|53.4794|-2.2453|180" >/dev/null; sleep 3
+# The device's shell reads the extra again: single quotes inside keep its spaces and bars whole
+adb shell am force-stop $PKG
+adb shell am start -W -n $PKG/.MainActivity --es landing "'Interview|Deansgate, Manchester M3 2BW|53.4794|-2.2453|180'" >/dev/null; sleep 3
+adb shell run-as $PKG cat shared_prefs/cielo.xml 2>/dev/null | grep -o 'name="approdo_debug">[^<]*' | sed 's/^/::notice::stand-in event: /' 
 approdo() {
   python3 - "$1" "$(lay)" <<'PY'
 import sys,json
@@ -113,10 +116,12 @@ for spec in "24-approdo-cover-portrait 823x1920 320 0" "25-approdo-cover-landsca
             "26-approdo-main-portrait 1503x1568 280 0" "27-approdo-main-landscape 1503x1568 280 1"; do
   set -- $spec
   shape $1 $2 $3 $4
-  for i in $(seq 1 10); do lay | grep -q '"approdo":\[' && break; sleep 1; done
+  # The line follows the forecast there (a second fetch): wait for it, up to 15 s
+  for i in $(seq 1 15); do lay | grep -q '"approdo":\[' && break; sleep 1; done
   shot $1; check $1; approdo $1
 done
 echo "::notice::with Approdo: $(desc)"
+adb shell am force-stop $PKG
 adb shell am start -W -n $PKG/.MainActivity --es landing none >/dev/null; sleep 2
 adb shell settings put system user_rotation 0
 adb shell wm size reset; adb shell wm density reset; sleep 2
