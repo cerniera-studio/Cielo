@@ -77,6 +77,8 @@ class MainActivity : Activity() {
             intent?.getStringExtra("open") == "places") root.post { showPlaces() }
         // Tests only, debug builds: --es landing "Title|Place|lat|lon|minutes" stands in for Partenza
         intent?.getStringExtra("landing")?.let { Approdo.inject(this, it) }
+        // Tests only, debug builds: --es ieri -4 stands in a yesterday 4° warmer than today (none clears)
+        intent?.getStringExtra("ieri")?.let { Ieri.inject(this, it); sky.ieriShift = Ieri.shift(this); sky.refreshData() }
     }
 
     private fun applySettings() = with(Store) {
@@ -85,6 +87,8 @@ class MainActivity : Activity() {
         sky.concentratoOn = concentrato
         land()
         sky.arrangeOn = arrange
+        sky.ieriOn = ieri
+        sky.ieriShift = Ieri.shift(this@MainActivity)
         if (shareRain) RainJob.schedule(this@MainActivity) else RainJob.cancel(this@MainActivity)
         runCatching { contentResolver.notifyChange(RainProvider.URI, null) }
         sky.refreshData()

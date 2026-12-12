@@ -38,6 +38,11 @@ class Forecast(
     val aqi: Int?,
     /** The place's offset from UTC, so an hour in [hTime] can be turned into a real instant. */
     val offset: Int = 0,
+    /**
+     * Ieri: yesterday's hourly temperatures, 00:00 to 23:00 in the place's time, kept apart so every
+     * index above still starts at today's midnight. Empty when the forecast was kept before Ieri.
+     */
+    val yTemp: DoubleArray = DoubleArray(0),
 ) {
     val days get() = dDate.size
 
@@ -89,7 +94,7 @@ object Weather {
 
     /** Fetches, checks it reads back cleanly, keeps it. Network work: never on the main thread. */
     fun refresh(c: Context, p: Place): Forecast {
-        val url = "https://api.open-meteo.com/v1/forecast?latitude=${p.lat}&longitude=${p.lon}&timezone=auto&forecast_days=8" +
+        val url = "https://api.open-meteo.com/v1/forecast?latitude=${p.lat}&longitude=${p.lon}&timezone=auto&forecast_days=8&past_days=1" +
             "&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,is_day,wind_speed_10m," +
             "wind_direction_10m,wind_gusts_10m,cloud_cover,visibility,uv_index" +
             "&hourly=temperature_2m,weather_code,precipitation_probability,precipitation,is_day" +
@@ -133,10 +138,22 @@ object Weather {
         val cur = j.getJSONObject("current")
         val h = j.getJSONObject("hourly")
         val d = j.getJSONObject("daily")
-        val hn = h.getJSONArray("time").length()
-        val dn = d.getJSONArray("time").length()
-        val hTime = h.getJSONArray("time").s(hn)
         val nowTime = cur.getString("time")
+        // Ieri: past_days=1 puts yesterday at the front of both series. Everything before today's
+        // date (the place's own) is set aside, so the forecast still starts at today's midnight
+        val today = nowTime.take(10)
+        val hAll = h.getJSONArray("time").length()
+        val dAll = d.getJSONArray("time").length()
+        val hAllTime = h.getJSONArray("time").s(hAll)
+        val hk = hAllTime.indexOfFirst { it.take(10) >= today }.let { if (it < 0) 0 else it }
+        val dk = d.getJSONArray("time").s(dAll).indexOfFirst { it >= today }.let { if (it < 0) 0 else it }
+        fun JSONArray?.hd() = this.d(hAll).copyOfRange(hk, hAll)
+        fun JSONArray?.hi(default: Int = 0) = this.i(hAll, default).copyOfRange(hk, hAll)
+        fun JSONArray?.dd() = this.d(dAll).copyOfRange(dk, dAll)
+        fun JSONArray?.di() = this.i(dAll).copyOfRange(dk, dAll)
+        fun JSONArray?.ds() = this.s(dAll).drop(dk)
+        val allTemp = h.getJSONArray("temperature_2m").d(hAll)
+        val hTime = hAllTime.drop(hk)
         val now = hTime.indexOfFirst { it.take(13) == nowTime.take(13) }.coerceAtLeast(0)
         val aq = j.optJSONObject("aq")
         return Forecast(
@@ -146,15 +163,16 @@ object Weather {
             isDay = cur.optInt("is_day", 1) == 1, wind = cur.num("wind_speed_10m"), windDir = cur.num("wind_direction_10m")?.roundToInt(),
             gusts = cur.num("wind_gusts_10m"), cloud = cur.num("cloud_cover")?.roundToInt(), visibility = cur.num("visibility"),
             uv = cur.num("uv_index"),
-            hTime = hTime, hTemp = h.getJSONArray("temperature_2m").d(hn), hCode = h.optJSONArray("weather_code").i(hn),
-            hRain = h.optJSONArray("precipitation_probability").i(hn), hPrecip = h.optJSONArray("precipitation").d(hn),
-            hDay = h.optJSONArray("is_day").i(hn, 1).map { it == 1 }.toBooleanArray(),
-            dDate = d.getJSONArray("time").s(dn), dCode = d.optJSONArray("weather_code").i(dn),
-            dMax = d.getJSONArray("temperature_2m_max").d(dn), dMin = d.getJSONArray("temperature_2m_min").d(dn),
-            dRain = d.optJSONArray("precipitation_probability_max").i(dn), dPrecip = d.optJSONArray("precipitation_sum").d(dn),
-            dRise = d.optJSONArray("sunrise").s(dn), dSet = d.optJSONArray("sunset").s(dn), dUv = d.optJSONArray("uv_index_max").d(dn),
+            hTime = hTime, hTemp = allTemp.copyOfRange(hk, hAll), hCode = h.optJSONArray("weather_code").hi(),
+            hRain = h.optJSONArray("precipitation_probability").hi(), hPrecip = h.optJSONArray("precipitation").hd(),
+            hDay = h.optJSONArray("is_day").hi(1).map { it == 1 }.toBooleanArray(),
+            dDate = d.getJSONArray("time").ds(), dCode = d.optJSONArray("weather_code").di(),
+            dMax = d.getJSONArray("temperature_2m_max").dd(), dMin = d.getJSONArray("temperature_2m_min").dd(),
+            dRain = d.optJSONArray("precipitation_probability_max").di(), dPrecip = d.optJSONArray("precipitation_sum").dd(),
+            dRise = d.optJSONArray("sunrise").ds(), dSet = d.optJSONArray("sunset").ds(), dUv = d.optJSONArray("uv_index_max").dd(),
             aqi = aq?.num("european_aqi")?.roundToInt(),
             offset = j.optInt("utc_offset_seconds", 0),
+            yTemp = allTemp.copyOfRange(maxOf(0, hk - 24), hk),
         )
     }
 
@@ -288,6 +306,11 @@ object Store {
     var Context.approdo: Boolean
         get() = prefs(this).getBoolean("approdo", true)
         set(v) = prefs(this).edit().putBoolean("approdo", v).apply()
+
+    /** Ieri: yesterday traced under today's curve, and a line under the glance when today runs 3° apart. */
+    var Context.ieri: Boolean
+        get() = prefs(this).getBoolean("ieri", true)
+        set(v) = prefs(this).edit().putBoolean("ieri", v).apply()
 
     var Context.page: Int
         get() = prefs(this).getInt("page", 0)

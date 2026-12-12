@@ -123,6 +123,29 @@ done
 echo "::notice::with Approdo: $(desc)"
 adb shell am force-stop $PKG
 adb shell am start -W -n $PKG/.MainActivity --es landing none >/dev/null; sleep 2
+# Ieri: a stand-in yesterday 4° warmer than today all day (debug builds only). The trace sits under
+# today's curve and the line "4° colder than yesterday …" under the glance, with the week whole.
+ieri() {
+  python3 - "$1" "$(lay)" <<'PY'
+import sys,json
+name=sys.argv[1]; d=json.loads(sys.argv[2]); a=d.get("ieri"); lim=d["view"]-d["bottomInset"]
+if not a: print(f"::error::{name}: no Ieri line laid out")
+elif a[3]>lim: print(f"::error::{name}: the Ieri line ends at {a[3]}, view ends at {lim}")
+else: print(f"::notice::{name}: Ieri line at {a}")
+PY
+}
+adb shell am force-stop $PKG
+adb shell am start -W -n $PKG/.MainActivity --es ieri "'-4'" >/dev/null; sleep 2
+for spec in "28-ieri-cover-portrait 823x1920 320 0" "29-ieri-cover-landscape 823x1920 320 1" \
+            "30-ieri-main-portrait 1503x1568 280 0" "31-ieri-main-landscape 1503x1568 280 1"; do
+  set -- $spec
+  shape $1 $2 $3 $4
+  for i in $(seq 1 10); do lay | grep -q '"ieri":\[' && break; sleep 1; done
+  shot $1; check $1; ieri $1
+done
+echo "::notice::with Ieri: $(desc)"
+adb shell am force-stop $PKG
+adb shell am start -W -n $PKG/.MainActivity --es ieri none >/dev/null; sleep 2
 adb shell settings put system user_rotation 0
 adb shell wm size reset; adb shell wm density reset; sleep 2
 adb shell am force-stop $PKG; adb shell am start -W -n $PKG/.MainActivity >/dev/null; sleep 6
