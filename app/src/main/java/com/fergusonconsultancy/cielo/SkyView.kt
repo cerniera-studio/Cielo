@@ -106,7 +106,7 @@ class SkyView(context: Context) : View(context) {
 
     private fun layFor(i: Int): Lay {
         val p = places[i]; val f = forecastOf(p)
-        return lays.getOrPut(key(i, p, f)) { layout(f, p.id in failed, landsOn(i) && f != null, ieriOf(f) != null).also { if (i == page) record(it) } }.also { if (lays.size > 24) lays.clear() }
+        return lays.getOrPut(key(i, p, f)) { fitted(f, p.id in failed, landsOn(i) && f != null, ieriOf(f) != null).also { if (i == page) record(it) } }.also { if (lays.size > 24) lays.clear() }
     }
 
     private val debuggable = (context.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
@@ -247,6 +247,19 @@ class SkyView(context: Context) : View(context) {
         return Lay(wide, crease, aL, aR, bL, bR, header, hero, verdict, vLines, curve, plot, week, weekLines, rows, tiles, foot, placesBtn, settingsBtn, h, fig,
             if (aH > 0f) RectF(aL, verdict.bottom - aH, aR, verdict.bottom) else null,
             if (iH > 0f) RectF(aL, verdict.bottom - aH - iH, aR, verdict.bottom - aH) else null)
+    }
+
+    /**
+     * Ieri's line is the first thing to give way: on a glass too short to keep the whole week and the
+     * day in view with it (a small phone, a pop-up window), the line goes and the trace on the curve
+     * stays, so nothing that matters is pushed below the fold.
+     */
+    private fun fitted(f: Forecast?, failedNow: Boolean, landing: Boolean, ieri: Boolean): Lay {
+        val L = layout(f, failedNow, landing, ieri)
+        if (!ieri) return L
+        val lim = height - bottomInset + 0.5f
+        val over = (L.rows.lastOrNull()?.bottom ?: 0f) > lim || L.curve.bottom > lim && !L.wide
+        return if (over) layout(f, failedNow, landing, false) else L
     }
 
     /**
@@ -889,18 +902,40 @@ class SkyView(context: Context) : View(context) {
                 mark(hiI, true); if (loI != hiI) mark(loI, false)
             }
         }
-        // Ieri: the trace names itself once, where it stands furthest from today and nothing else is near
+        // Ieri: the trace names itself once, on its far side from today, on the flattest stretch
+        // where it stands well apart, clear of the dots under its whole width and of the marks
         if (gys != null && !(current && scrubHour >= 0)) {
+            val label = "yesterday"; val tw = ink.meta.measureText(label); val cap = capHeight(ink.meta)
             val t = f.dayTemps(day)
-            val hiI = t.indices.maxByOrNull { t[it] } ?: -9; val loI = t.indices.minByOrNull { t[it] } ?: -9
-            val taken = intArrayOf(hiI, loI, nowH)
-            val h = (2..21).filter { i -> taken.none { abs(it - i) <= 2 } }.maxByOrNull { abs(gys[it] - ys[it]) }
-            if (h != null && abs(gys[h] - ys[h]) >= 18 * dp) {
-                val s = "yesterday"; val tw = ink.meta.measureText(s)
+            val keep = mutableListOf<RectF>()
+            if (t.isNotEmpty()) {
+                val hiI = t.indices.maxByOrNull { t[it] } ?: 0; val loI = t.indices.minByOrNull { t[it] } ?: 0
+                keep += RectF(xs[hiI] - 22 * dp, ys[hiI] - 9 * dp - cap - 4 * dp, xs[hiI] + 22 * dp, ys[hiI] - 5 * dp)
+                keep += RectF(xs[loI] - 22 * dp, ys[loI] + 14 * dp - cap, xs[loI] + 22 * dp, ys[loI] + 22 * dp)
+            }
+            if (nowH >= 0) keep += RectF(xs[nowH] - 16 * dp, ys[nowH] - 16 * dp, xs[min(23, nowH + 1)] + 16 * dp, ys[nowH] + 16 * dp)
+            val stepX = xs[1] - xs[0]
+            var best: Pair<RectF, Float>? = null
+            for (h in 1..22) {
+                val sep = abs(gys[h] - ys[h])
+                if (sep < 18 * dp) continue
                 val above = gys[h] < ys[h]
-                val y = (if (above) gys[h] - 7 * dp else gys[h] + 7 * dp + capHeight(ink.meta)).coerceAtLeast(r.top + capHeight(ink.meta) + 4 * dp)
+                val x0 = (xs[h] - tw / 2).coerceIn(r.left, r.right - tw)
+                val hl = ((x0 - xs[0]) / stepX).toInt().coerceIn(0, 23)
+                val hr = ((x0 + tw - xs[0]) / stepX).toInt().coerceIn(0, 23) + 1
+                val span = (hl..min(23, hr)).map { gys[it] }
+                val base = if (above) span.minOrNull()!! - 7 * dp else span.maxOrNull()!! + 7 * dp + cap
+                if (base - cap < r.top + 4 * dp || base > r.bottom) continue
+                val box = RectF(x0, base - cap, x0 + tw, base)
+                // Never across today's line either
+                if ((hl..min(23, hr)).any { ys[it] in box.top - 3 * dp..box.bottom + 3 * dp }) continue
+                if (keep.any { RectF.intersects(it, box) }) continue
+                val score = sep - 1.5f * ((span.maxOrNull() ?: 0f) - (span.minOrNull() ?: 0f))
+                if (best == null || score > best.second) best = box to score
+            }
+            best?.first?.let { box ->
                 ink.meta.color = alpha(Palette.MUTED, 0.85f * gA * reveal)
-                c.drawText(s, (xs[h] - tw / 2).coerceIn(r.left, r.right - tw), y, ink.meta)
+                c.drawText(label, box.left, box.bottom, ink.meta)
             }
         }
         // Now: the sun seated on the line (the climax)
