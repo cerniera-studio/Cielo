@@ -55,4 +55,6 @@ dependencies {
     implementation(project(":kit"))
     // Today's lead and the shared rain are tested on the JVM: gradle :app:testDebugUnitTest
     testImplementation("junit:junit:4.13.2")
+    // Ieri: Weather.parse is tested on the JVM, where Android's org.json is only a stub
+    testImplementation("org.json:json:20240303")
 }
