@@ -11,6 +11,11 @@
     <uses-feature android:name="android.hardware.location" android:required="false" />
     <uses-feature android:name="android.hardware.sensor.hinge_angle" android:required="false" />
 
+    <!-- Unisono: Fold Widgets is told when the home forecast moves -->
+    <queries>
+        <package android:name="com.fergusonconsultancy.foldwidgets" />
+    </queries>
+
     <application
         android:label="Cielo"
         android:icon="@mipmap/ic_launcher"
@@ -36,6 +41,12 @@
         <provider
             android:name=".RainProvider"
             android:authorities="com.cerniera.cielo.rain"
+            android:exported="true" />
+
+        <!-- Unisono: Cielo's home place and forecast, for Fold Widgets' weather widget only (the provider checks the caller) -->
+        <provider
+            android:name=".Unisono"
+            android:authorities="com.cerniera.cielo.sky"
             android:exported="true" />
 
         <service
