@@ -96,14 +96,15 @@ object Weather {
     fun refresh(c: Context, p: Place): Forecast {
         val url = "https://api.open-meteo.com/v1/forecast?latitude=${p.lat}&longitude=${p.lon}&timezone=auto&forecast_days=8&past_days=1" +
             "&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,is_day,wind_speed_10m," +
-            "wind_direction_10m,wind_gusts_10m,cloud_cover,visibility,uv_index" +
+            // pressure and dew point: Cielo doesn't draw them, but Fold Widgets' tiles do (Unisono)
+            "wind_direction_10m,wind_gusts_10m,cloud_cover,visibility,uv_index,pressure_msl,dew_point_2m" +
             "&hourly=temperature_2m,weather_code,precipitation_probability,precipitation,is_day" +
             "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,precipitation_sum," +
             "sunrise,sunset,uv_index_max"
         val json = JSONObject(get(url))
         // Air quality is a separate service; without it everything else still shows
         runCatching {
-            val aq = JSONObject(get("https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${p.lat}&longitude=${p.lon}&current=european_aqi&timezone=auto"))
+            val aq = JSONObject(get("https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${p.lat}&longitude=${p.lon}&current=european_aqi,grass_pollen,birch_pollen,alder_pollen&timezone=auto"))
             json.put("aq", aq.getJSONObject("current"))
         }
         json.put("fetched", System.currentTimeMillis())
@@ -111,6 +112,8 @@ object Weather {
         Store.prefs(c).edit().putString("f_" + p.id, json.toString()).apply()
         // Senso (in the Kit) watches the rain Cielo shares; tell it the forecast moved
         runCatching { c.contentResolver.notifyChange(RainProvider.URI, null) }
+        // Unisono: Fold Widgets' weather is this same forecast when this is the home place
+        if (p.id == RainProvider.home(c).id) Unisono.tell(c)
         return f
     }
 
@@ -267,8 +270,13 @@ object Store {
         }.getOrNull()?.takeIf { it.isNotEmpty() } ?: mutableListOf(LEEDS)
     }
 
-    fun savePlaces(c: Context, list: List<Place>) =
+    fun savePlaces(c: Context, list: List<Place>) {
+        val before = places(c).let { ps -> ps.firstOrNull { it.here } ?: ps.first() }
         prefs(c).edit().putString("places", JSONArray().apply { list.forEach { put(it.json()) } }.toString()).apply()
+        // Unisono: the home place moved (a new first place, or "Your location" found somewhere else)
+        val after = list.firstOrNull { it.here } ?: list.firstOrNull()
+        if (after != null && (after.id != before.id || after.lat != before.lat || after.lon != before.lon || after.name != before.name)) Unisono.tell(c)
+    }
 
     var Context.fahrenheit: Boolean
         get() = prefs(this).getBoolean("fahrenheit", false)
