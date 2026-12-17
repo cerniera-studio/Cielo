@@ -291,6 +291,11 @@ object Store {
         get() = prefs(this).getBoolean("concentrato", true)
         set(v) = prefs(this).edit().putBoolean("concentrato", v).apply()
 
+    /** Aria: the weather shapes how the page arrives. On unless turned off. */
+    var Context.aria: Boolean
+        get() = prefs(this).getBoolean("aria", true)
+        set(v) = prefs(this).edit().putBoolean("aria", v).apply()
+
     var Context.haptics: Boolean
         get() = prefs(this).getBoolean("haptics", true)
         set(v) = prefs(this).edit().putBoolean("haptics", v).apply()

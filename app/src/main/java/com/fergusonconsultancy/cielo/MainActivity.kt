@@ -10,6 +10,7 @@ import android.location.LocationManager
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.view.WindowInsets
 import android.widget.FrameLayout
 import java.io.File
@@ -79,12 +80,20 @@ class MainActivity : Activity() {
         intent?.getStringExtra("landing")?.let { Approdo.inject(this, it) }
         // Tests only, debug builds: --es ieri -4 stands in a yesterday 4° warmer than today (none clears)
         intent?.getStringExtra("ieri")?.let { Ieri.inject(this, it); sky.ieriShift = Ieri.shift(this); sky.refreshData() }
+        // Tests only, debug builds: --es aria "wind=45,dir=250,rain=3,cloud=80,vis=900,night=1" stands in
+        // for the air, and --es freeze 380 holds the entrance at 380 ms so it can be photographed
+        if ((applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+            intent?.getStringExtra("aria")?.let { sky.ariaInject = Aria.parse(it) }
+            Tween.freezeMs = intent?.getStringExtra("freeze")?.toFloatOrNull()
+            if (intent?.getStringExtra("aria") != null && forecasts.isNotEmpty()) sky.arrive()
+        }
     }
 
     private fun applySettings() = with(Store) {
         sky.units = Units(fahrenheit, windUnit)
         sky.hapticsOn = haptics
         sky.concentratoOn = concentrato
+        sky.ariaOn = aria
         land()
         sky.arrangeOn = arrange
         sky.ieriOn = ieri
@@ -162,6 +171,23 @@ class MainActivity : Activity() {
             if (System.currentTimeMillis() - lastFix > 15 * 60_000) follow()
             refreshAll(); land(); sky.invalidate(); main.postDelayed(this, 60_000)
         }
+    }
+
+    /**
+     * Aria: a session is a fresh start or a return after half an hour away (the weather has had time
+     * to change), so the page arrives again, shaped by the air outside. Quicker returns carry on as left.
+     */
+    private var leftAt = 0L
+
+    override fun onStart() {
+        super.onStart()
+        if (arrived && leftAt > 0 && SystemClock.elapsedRealtime() - leftAt >= 30 * 60_000L) sky.arrive()
+        leftAt = 0L
+    }
+
+    override fun onStop() {
+        super.onStop()
+        leftAt = SystemClock.elapsedRealtime()
     }
 
     override fun onResume() {
