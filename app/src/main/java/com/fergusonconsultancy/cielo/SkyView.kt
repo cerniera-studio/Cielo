@@ -1049,11 +1049,12 @@ class SkyView(context: Context) : View(context) {
                 else {
                     fill.color = alpha(Palette.CHAMPAGNE, 0.18f * ea * ornament * (1f - 0.7f * veil))
                     c.drawCircle(cx, cy, 11 * dp * s * (1f - 0.3f * veil), fill)
-                    fill.color = alpha(Palette.CHAMPAGNE, ea); c.drawCircle(cx, cy, 5 * dp * s, fill)
+                    // Under cloud the disc itself pales, and a soft haze of cloud lies across it
+                    fill.color = alpha(Palette.CHAMPAGNE, ea * (1f - 0.35f * veil)); c.drawCircle(cx, cy, 5 * dp * s, fill)
                     if (veil > 0.3f) {
-                        // The veil itself: a soft pale haze across the disc, as cloud thins a sun
-                        fill.color = alpha(Palette.IVORY, 0.16f * ea * (veil - 0.3f) / 0.7f)
-                        c.drawCircle(cx, cy, 6.5f * dp * s, fill)
+                        val v = (veil - 0.3f) / 0.7f
+                        fill.color = alpha(Palette.IVORY, 0.10f * ea * v); c.drawCircle(cx, cy, 8.5f * dp * s, fill)
+                        fill.color = alpha(Palette.IVORY, 0.14f * ea * v); c.drawCircle(cx, cy, 6.2f * dp * s, fill)
                     }
                 }
             }
