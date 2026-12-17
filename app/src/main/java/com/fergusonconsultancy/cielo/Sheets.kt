@@ -260,6 +260,7 @@ class SettingsSheet(
                 body.addView(toggle("Share rain", "Your other Cerniera apps can see when rain is next due here, and how likely. Only times and chances, never the place.", c.shareRain) { c.shareRain = it; changed() })
                 order.at("Motion", Tier.LOOK)
                 body.addView(c.label("Motion"))
+                body.addView(toggle("Aria", "Opening Cielo, the weather outside shapes how the page arrives: pieces drift in on the wind, rain drops onto the line, cloud veils the sun, and the click as it seats feels like the weather.", c.aria) { c.aria = it; changed() })
                 body.addView(toggle("Concentrato", "Labels step back while you move fast, and a fast fold plays a shorter entrance.", c.concentrato) { c.concentrato = it; changed() })
                 body.addView(toggle("Haptics", "A tick for each hour under your finger, a tap when a pull will refresh, and a click as the sun seats.", c.haptics) { c.haptics = it; changed() })
                 body.addView(toggle("Pull sound", "A soft note when a pull will refresh, and a lower one when the forecast lands. Silent when the phone is.", c.pullSound) { c.pullSound = it; changed() })

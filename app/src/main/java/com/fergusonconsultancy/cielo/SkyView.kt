@@ -7,6 +7,7 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PathMeasure
 import android.graphics.RectF
+import com.cerniera.kit.moonAt
 import android.os.SystemClock
 import android.text.TextPaint
 import android.view.HapticFeedbackConstants
@@ -18,11 +19,13 @@ import android.widget.OverScroller
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
+import kotlin.math.sin
 import kotlin.math.sqrt
 
 /**
@@ -366,6 +369,39 @@ class SkyView(context: Context) : View(context) {
     private var pendingFold: Pair<Boolean, Float>? = null
     private var lastW = 0
 
+    // Aria: the air outside bends the entrance (Aria.kt). [air] is read at each entrance and also
+    // shapes the seated mark (moon at night, glow under cloud); [airArrive] is true only for a
+    // session's arrival, when the wind and rain move the pieces themselves
+    var ariaOn = true
+    /** Tests only, debug builds: stands in for the air (Aria.parse). */
+    var ariaInject: Aria.Air? = null
+    private var air: Aria.Air? = null
+    private var airArrive = false
+    private val weight = Spring(0f, stiffness = 120f, damping = 11f, eps = 0.002f)  // soft: rain's sag lifts and settles
+    private val beadAt = FloatArray(24) { -1f }    // when the line passed each hour, ms into the entrance
+    private val moonPath = Path()
+    private var moonKey = ""
+    private var moonLit = 0.0
+    private var moonLimb = 90.0
+
+    private data class Arrive(val dx: Float, val a: Float, val dy: Float)
+
+    private fun airNow(): Aria.Air? {
+        val p = places.getOrNull(page) ?: return null
+        val f = forecastOf(p) ?: return null
+        return ariaInject ?: Aria.of(p, f)
+    }
+
+    /** Reads the air for an entrance; the moon seats slower and softer than the sun. */
+    private fun readAir(arriving: Boolean) {
+        air = airNow()
+        val a = air
+        airArrive = arriving && ariaOn && a != null && !a.still && !Aria.animationsOff(context)
+        if (a?.night == true) { sun.stiffness = 170f; sun.damping = 12f } else { sun.stiffness = 300f; sun.damping = 13f }
+        beadAt.fill(-1f)
+        weight.snap(if (airArrive && (a?.rain ?: 0f) > 0f) 1f else 0f)
+    }
+
     private var last = 0L
 
     fun setPage(i: Int, animate: Boolean = false) {
@@ -403,15 +439,22 @@ class SkyView(context: Context) : View(context) {
         fromCrease = open
         ornament = 1f - 0.75f * speed
         entrance = Tween(440f * (1f - 0.35f * speed))
+        readAir(arriving = false)
         sunKicked = false; sun.snap(0f)
         scroll = 0f; scroller.forceFinished(true)
         invalidate()
     }
 
-    /** First data on screen: a short rise, with the light already there on the first frame. */
+    /**
+     * A session's arrival (first data on screen, or back after half an hour away): a short rise,
+     * with the light already there on the first frame, shaped by the air outside (Aria).
+     */
     fun arrive() {
         fromCrease = false; ornament = 1f
-        entrance = Tween(420f); sunKicked = false; sun.snap(0f)
+        scroll = 0f; scroller.forceFinished(true)
+        entrance = Tween(420f)
+        readAir(arriving = true)
+        sunKicked = false; sun.snap(0f)
         invalidate()
     }
 
@@ -440,7 +483,11 @@ class SkyView(context: Context) : View(context) {
         moving = calm.step(dt) or moving
         ghost.to(if (day == 0) 1f else 0f)
         moving = ghost.step(dt) or moving
-        entrance?.let { if (it.over(900f)) entrance = null else moving = true }
+        moving = weight.step(dt) or moving
+        // Rain's beads keep landing after the line has drawn, and haze resolves the last pieces later,
+        // so those arrivals run a little longer before the entrance lets go
+        val end = if (!airArrive) 900f else max(if ((air?.rain ?: 0f) > 0f) 1400f else 900f, 900f + 520f * (air?.haze ?: 0f))
+        entrance?.let { if (it.over(end)) entrance = null else moving = true }
         morph?.let { if (it.done) { morph = null; fromFrac = null } else moving = true }
         if (now < dotsUntil) moving = true
         if (refreshing()) moving = true
@@ -453,7 +500,9 @@ class SkyView(context: Context) : View(context) {
 
         // The light: each place's own sky, crossfading as you travel between them
         val lA = Light.of(places[page], forecastOf(places[page]))
-        val wake = entrance?.let { 0.6f + 0.4f * it.at(0f, 700f) + 0.25f * ornament * (1f - it.at(260f, 640f)) * it.at(0f, 260f) } ?: 1f
+        // The light wakes with a brief flare; cloud holds the flare back (Aria)
+        val flare = 0.25f * ornament * (if (ariaOn) 1f - 0.8f * (air?.veil ?: 0f) else 1f)
+        val wake = entrance?.let { 0.6f + 0.4f * it.at(0f, 700f) + flare * (1f - it.at(260f, 640f)) * it.at(0f, 260f) } ?: 1f
         lA.draw(c, 0f, w, height.toFloat(), (1f - abs(prog).coerceAtMost(1f)) * wake)
         if (neighbour in places.indices && abs(prog) > 0.001f)
             Light.of(places[neighbour], forecastOf(places[neighbour])).draw(c, 0f, w, height.toFloat(), abs(prog).coerceAtMost(1f))
@@ -481,25 +530,39 @@ class SkyView(context: Context) : View(context) {
         val ent = entrance
 
         // Entrance offset and opacity for the piece at [order] in column [col] (0 left, 1 right)
-        fun enter(order: Int, col: Int): Pair<Float, Float> {
-            val e = ent ?: return 0f to 1f
+        fun enter(order: Int, col: Int): Arrive {
+            val e = ent ?: return Arrive(0f, 1f, 0f)
             val t = e.at(order * 38f * ornament, 440f)
             val d = 30 * dp * (1f - t)
-            val dx = when {
+            var dx = when {
                 !fromCrease -> 0f
                 L.wide && col == 0 -> d
                 else -> -d
             }
-            return dx to t
+            var dy = 0f
+            var alpha = t
+            val a = if (airArrive && current) air else null
+            if (a != null) {
+                // Aria, wind: each piece leaves from upwind and drifts into place, the page leaning a
+                // little more the lower a piece sits; gusts carry it a touch past before it settles
+                val lean = 0.55f + 0.45f * min(order, 8) / 8f
+                val off = (1f - t) * (1f - 1.8f * a.gust * t * t)
+                val amp = 38 * dp * ornament * lean
+                dx -= a.dx * amp * off
+                dy -= a.dy * amp * off * 0.6f
+                // Haze: pieces resolve later and more slowly, the way things come out of fog
+                if (a.haze > 0f) alpha = e.at(order * 38f * ornament + 90f * a.haze, 440f * (1f + 0.7f * a.haze))
+            }
+            return Arrive(dx, alpha, dy)
         }
 
         fun yOf(top: Float) = -scroll + pull.x * (1f - 0.5f * (top / L.height).coerceIn(0f, 1f))
 
         // ---- header ----
         run {
-            val (ex, ea) = enter(0, 0)
+            val (ex, ea, ey) = enter(0, 0)
             val save = c.save()
-            c.translate(baseX + ex + lag(0f, prog), yOf(L.header.top))
+            c.translate(baseX + ex + lag(0f, prog), ey + yOf(L.header.top))
             val r = L.header
             ink.heading.color = alpha(Palette.IVORY, ea)
             val name = fit(p.name, ink.heading, (r.width() * 0.6f))
@@ -529,9 +592,9 @@ class SkyView(context: Context) : View(context) {
         }
 
         if (f == null) {
-            val (ex, ea) = enter(1, 0)
+            val (ex, ea, ey) = enter(1, 0)
             val save = c.save()
-            c.translate(baseX + ex + lag(0.3f, prog), yOf(L.verdict.top))
+            c.translate(baseX + ex + lag(0.3f, prog), ey + yOf(L.verdict.top))
             ink.statement.color = alpha(Palette.IVORY, 0.85f * ea)
             L.verdictLines.forEachIndexed { n, s -> c.drawText(s, L.aL, L.verdict.top + capHeight(ink.statement) + n * ink.statement.textSize * 1.22f, ink.statement) }
             c.restoreToCount(save)
@@ -544,9 +607,9 @@ class SkyView(context: Context) : View(context) {
 
         // ---- hero: the one large figure ----
         run {
-            val (ex, ea) = enter(1, 0)
+            val (ex, ea, ey) = enter(1, 0)
             val save = c.save()
-            c.translate(baseX + ex + lag(0.25f, prog), yOf(L.hero.top))
+            c.translate(baseX + ex + lag(0.25f, prog), ey + yOf(L.hero.top))
             val r = L.hero
             val tempC = if (atNow) f.temp else if (scrubbing) f.hTemp.getOrElse(hourIdx) { f.temp } else f.dMax.getOrElse(day) { f.temp }
             val s = units.t(tempC).removeSuffix("°")
@@ -580,9 +643,9 @@ class SkyView(context: Context) : View(context) {
 
         // ---- verdict: the glance ----
         run {
-            val (ex, ea) = enter(2, 0)
+            val (ex, ea, ey) = enter(2, 0)
             val save = c.save()
-            c.translate(baseX + ex + lag(0.4f, prog), yOf(L.verdict.top))
+            c.translate(baseX + ex + lag(0.4f, prog), ey + yOf(L.verdict.top))
             val r = L.verdict
             val lines: List<String>
             val sub: String
@@ -615,18 +678,18 @@ class SkyView(context: Context) : View(context) {
 
         // ---- the day curve ----
         run {
-            val (ex, ea) = enter(3, 0)
+            val (ex, ea, ey) = enter(3, 0)
             val save = c.save()
-            c.translate(baseX + ex + lag(0.6f, prog), yOf(L.curve.top))
+            c.translate(baseX + ex + lag(0.6f, prog), ey + yOf(L.curve.top))
             drawCurve(c, L, f, current, ea, k)
             c.restoreToCount(save)
         }
 
         // ---- the week ----
         run {
-            val (ex, ea) = enter(if (L.wide) 0 else 4, 1)
+            val (ex, ea, ey) = enter(if (L.wide) 0 else 4, 1)
             val save = c.save()
-            c.translate(baseX + ex + lag(if (L.wide) 0.1f else 0.75f, prog), yOf(L.week.top))
+            c.translate(baseX + ex + lag(if (L.wide) 0.1f else 0.75f, prog), ey + yOf(L.week.top))
             ink.label.color = alpha(Palette.MUTED, ea * (0.25f + 0.75f * k))
             c.drawText("THE WEEK", L.week.left, L.week.top + capHeight(ink.label), ink.label)
             ink.body.color = alpha(Palette.IVORY, 0.78f * ea)
@@ -637,9 +700,9 @@ class SkyView(context: Context) : View(context) {
         val wMin = (0 until L.rows.size).minOfOrNull { f.dMin.getOrElse(it) { 0.0 } } ?: 0.0
         val wMax = (0 until L.rows.size).maxOfOrNull { f.dMax.getOrElse(it) { 1.0 } } ?: 1.0
         L.rows.forEachIndexed { n, r ->
-            val (ex, ea) = enter((if (L.wide) 1 else 5) + n, 1)
+            val (ex, ea, ey) = enter((if (L.wide) 1 else 5) + n, 1)
             val save = c.save()
-            c.translate(baseX + ex + lag(if (L.wide) 0.15f + n * 0.05f else 0.8f + n * 0.03f, prog), yOf(r.top))
+            c.translate(baseX + ex + lag(if (L.wide) 0.15f + n * 0.05f else 0.8f + n * 0.03f, prog), ey + yOf(r.top))
             if (current && n == pressed && press.x > 0.001f) {
                 val s = 1f - 0.018f * press.x
                 c.scale(s, s, r.centerX(), r.centerY())
@@ -651,17 +714,17 @@ class SkyView(context: Context) : View(context) {
         // ---- now: the tiles ----
         if (L.tiles.isNotEmpty()) {
             val base = (if (L.wide) 2 else 6) + L.rows.size / 2
-            val (ex0, ea0) = enter(base, 1)
+            val (ex0, ea0, ey0) = enter(base, 1)
             val first = L.tiles.first().second
             val save0 = c.save()
-            c.translate(baseX + ex0 + lag(0.85f, prog), yOf(first.top))
+            c.translate(baseX + ex0 + lag(0.85f, prog), ey0 + yOf(first.top))
             ink.label.color = alpha(Palette.MUTED, ea0 * (0.25f + 0.75f * k))
             c.drawText("NOW", L.bL, first.top - 22 * dp + capHeight(ink.label), ink.label)
             c.restoreToCount(save0)
             L.tiles.forEachIndexed { n, (kind, r) ->
-                val (ex, ea) = enter(base + 1 + n / 2, 1)
+                val (ex, ea, ey) = enter(base + 1 + n / 2, 1)
                 val save = c.save()
-                c.translate(baseX + ex + lag(0.9f, prog), yOf(r.top))
+                c.translate(baseX + ex + lag(0.9f, prog), ey + yOf(r.top))
                 drawTile(c, kind, r, f, ea, k)
                 c.restoreToCount(save)
             }
@@ -669,9 +732,9 @@ class SkyView(context: Context) : View(context) {
 
         // ---- foot ----
         run {
-            val (ex, ea) = enter(12, 1)
+            val (ex, ea, ey) = enter(12, 1)
             val save = c.save()
-            c.translate(baseX + ex + lag(1f, prog), yOf(L.foot.top))
+            c.translate(baseX + ex + lag(1f, prog), ey + yOf(L.foot.top))
             ink.primary.color = alpha(Palette.CHAMPAGNE, ea)
             val y = L.placesBtn.centerY() + capHeight(ink.primary) / 2
             c.drawText("Places", L.placesBtn.left + 8 * dp, y, ink.primary)
@@ -797,6 +860,17 @@ class SkyView(context: Context) : View(context) {
         val top = r.top + 34 * dp; val bottom = r.bottom - 8 * dp
         val xs = FloatArray(24) { r.left + r.width() * it / 23f }
         val ys = FloatArray(24) { bottom - (bottom - top) * fr[it] }
+        // The climax: the line draws through the day and the sun seats at now
+        val e = entrance
+        val reveal = if (e != null && current) e.at(120f * ornament, 620f) else 1f
+        // Aria, rain: the line draws with weight, sagging like a wet line between its ends, and
+        // lifts into place once it has drawn through (snow is lighter)
+        val wet = if (airArrive && current) air?.rain ?: 0f else 0f
+        if (wet > 0f) {
+            if (reveal >= 0.98f) weight.to(0f)
+            val sag = 7 * dp * wet * weight.x * (if (air?.snow == true) 0.45f else 1f)
+            for (i in 0 until 24) ys[i] += sag * sin(PI.toFloat() * i / 23f)
+        }
         // The membrane yields under a finger: a soft lift that falls off either side
         if (current && bump.x > 0.001f && scrubX >= 0) {
             val sigma = 30 * dp
@@ -823,9 +897,6 @@ class SkyView(context: Context) : View(context) {
             while (dist <= gl) { measure.getPosTan(dist, pos, null); c.drawCircle(pos[0], pos[1], 0.9f * dp, fill); dist += step }
         }
 
-        // The climax: the line draws through the day and the sun seats at now
-        val e = entrance
-        val reveal = if (e != null && current) e.at(120f * ornament, 620f) else 1f
         measure.setPath(curvePath, false)
         val len = measure.length
         pastPath.reset()
@@ -879,14 +950,37 @@ class SkyView(context: Context) : View(context) {
             c.drawText(s, tx, axisY + 18 * dp, ink.meta)
         }
         // Rain: one bead per hour, as full as its chance, only where there is a chance
+        val falling = wet > 0f && e != null
+        val snow = air?.snow == true
         for (h in 0 until 24) {
             val idx = day * 24 + h
             val pr = f.hRain.getOrElse(idx) { 0 }
             if (pr < 10) continue
             // A rain-led day: the beads lead, fuller and larger
             val big = if (lead == Today.Lead.RAIN) 1.6f else 1f
-            fill.color = alpha(Palette.ACQUA, ea * (min(1f, (0.2f + 0.8f * pr / 100f) * (if (big > 1f) 1.25f else 1f))) * (0.4f + 0.6f * k))
-            c.drawCircle(xs[h], axisY + 34 * dp, (1.6f + 1.4f * pr / 100f) * big * dp, fill)
+            val a0 = ea * (min(1f, (0.2f + 0.8f * pr / 100f) * (if (big > 1f) 1.25f else 1f))) * (0.4f + 0.6f * k)
+            val rad = (1.6f + 1.4f * pr / 100f) * big * dp
+            var bx = xs[h]; var by = axisY + 34 * dp; var ba = a0
+            if (falling && e != null) {
+                // Aria: each bead drops onto the axis as the line passes over its hour, falling as
+                // rain falls (accelerating), or as snow (slower, swaying); a downpour's lands with a ring
+                if (beadAt[h] < 0f && reveal >= h / 23f) beadAt[h] = e.reached(h / 23f, 120f * ornament, 620f)
+                if (beadAt[h] < 0f) continue
+                val fallMs = if (snow) 520f else 260f
+                val p = ((e.elapsed - beadAt[h]) / fallMs).coerceIn(0f, 1f)
+                val drop = 18 * dp * (0.6f + 0.4f * wet)
+                by -= drop * (if (snow) (1f - p) else (1f - p * p))
+                if (snow) bx += 2.2f * dp * sin(p * 2f * PI.toFloat()) * (1f - p)
+                ba = a0 * min(1f, p * 3f)
+                val land = (e.elapsed - beadAt[h] - fallMs) / 240f
+                if (!snow && wet > 0.5f && land in 0f..1f) {
+                    line.strokeWidth = 0.8f * dp
+                    line.color = alpha(Palette.ACQUA, a0 * 0.7f * (1f - land) * (wet - 0.5f) * 2f)
+                    c.drawCircle(xs[h], axisY + 34 * dp, rad + 7 * dp * land, line)
+                }
+            }
+            fill.color = alpha(Palette.ACQUA, ba)
+            c.drawCircle(bx, by, rad, fill)
         }
         // High and low marked where they happen
         if (!(current && scrubHour >= 0)) {
@@ -938,18 +1032,31 @@ class SkyView(context: Context) : View(context) {
                 c.drawText(label, box.left, box.bottom, ink.meta)
             }
         }
-        // Now: the sun seated on the line (the climax)
+        // Now: the sun seated on the line (the climax); at night, the moon in its real phase
         if (nowH >= 0 && !(current && scrubHour >= 0)) {
+            val mark = if (current) air else null
             if (!sunKicked && reveal >= nowFrac) {
                 sunKicked = true; sun.snap(0f); sun.to(1f)
-                if (entrance != null) tick(HapticFeedbackConstants.CONFIRM)
+                if (entrance != null && hapticsOn) { if (ariaOn) Aria.seat(this, mark) else tick(HapticFeedbackConstants.CONFIRM) }
             }
             val s = if (sunKicked) sun.x else 0f
             if (s > 0.001f) {
                 val cx = xs[nowH] + (xs[min(23, nowH + 1)] - xs[nowH]) * (minutesNow(f) / 60f)
                 val cy = yAt(xs, ys, cx)
-                fill.color = alpha(Palette.CHAMPAGNE, 0.18f * ea * ornament); c.drawCircle(cx, cy, 11 * dp * s, fill)
-                fill.color = alpha(Palette.CHAMPAGNE, ea); c.drawCircle(cx, cy, 5 * dp * s, fill)
+                // Cloud veils it: the glow opens only as far as the cover allows (Aria)
+                val veil = if (ariaOn) mark?.veil ?: 0f else 0f
+                if (mark?.night == true && day == 0) drawMoon(c, cx, cy, s, ea, veil)
+                else {
+                    fill.color = alpha(Palette.CHAMPAGNE, 0.18f * ea * ornament * (1f - 0.7f * veil))
+                    c.drawCircle(cx, cy, 11 * dp * s * (1f - 0.3f * veil), fill)
+                    // Under cloud the disc itself pales, and a soft haze of cloud lies across it
+                    fill.color = alpha(Palette.CHAMPAGNE, ea * (1f - 0.35f * veil)); c.drawCircle(cx, cy, 5 * dp * s, fill)
+                    if (veil > 0.3f) {
+                        val v = (veil - 0.3f) / 0.7f
+                        fill.color = alpha(Palette.IVORY, 0.10f * ea * v); c.drawCircle(cx, cy, 8.5f * dp * s, fill)
+                        fill.color = alpha(Palette.IVORY, 0.14f * ea * v); c.drawCircle(cx, cy, 6.2f * dp * s, fill)
+                    }
+                }
             }
         }
         // Scrub: the hour under the finger
@@ -970,6 +1077,41 @@ class SkyView(context: Context) : View(context) {
     }
 
     private fun minutesNow(f: Forecast) = (f.minutes(f.nowTime) % 60).toFloat()
+
+    /** The moon's colour: ivory cooled a quarter of the way toward Cielo's rain blue. */
+    private val moonInk = mix(Palette.IVORY, Palette.ACQUA, 0.25f)
+
+    /**
+     * The moon seated on the line: its lit share and the way its lit side faces, from the Kit's
+     * ephemeris for the place, so tonight's crescent or gibbous is the one outside. The dark part
+     * shows faintly, as earthshine does; cloud dims the halo as it does the sun's glow.
+     */
+    private fun drawMoon(c: Canvas, cx: Float, cy: Float, s: Float, ea: Float, veil: Float) {
+        val p = places.getOrNull(page) ?: return
+        val key = "${p.id}|${System.currentTimeMillis() / 600_000}"
+        if (key != moonKey) {
+            moonKey = key
+            runCatching { com.cerniera.kit.Sky.moonAt(com.cerniera.kit.Sky.Place(p.name, p.lat, p.lon)) }.getOrNull()?.let { m ->
+                moonLit = m.illumination; moonLimb = m.brightLimb
+            }
+        }
+        val r = 5.4f * dp * s
+        fill.color = alpha(moonInk, 0.12f * ea * ornament * (0.3f + 0.7f * moonLit.toFloat()) * (1f - 0.7f * veil))
+        c.drawCircle(cx, cy, 12 * dp * s * (1f - 0.3f * veil), fill)
+        fill.color = alpha(moonInk, 0.16f * ea); c.drawCircle(cx, cy, r, fill)
+        // The lit part, drawn with its bright side to the right, then turned to face the sun
+        val k = moonLit.toFloat().coerceIn(0f, 1f)
+        val term = r * abs(1f - 2f * k)
+        moonPath.reset()
+        moonPath.addArc(RectF(-r, -r, r, r), -90f, 180f)                      // the lit half, right side
+        if (k < 0.5f) moonPath.arcTo(RectF(-term, -r, term, r), 90f, -180f)   // crescent: the terminator bows right
+        else moonPath.arcTo(RectF(-term, -r, term, r), 90f, 180f)             // gibbous: it bows left
+        moonPath.close()
+        val save = c.save()
+        c.translate(cx, cy); c.rotate((moonLimb - 90.0).toFloat())
+        fill.color = alpha(moonInk, ea); c.drawPath(moonPath, fill)
+        c.restoreToCount(save)
+    }
 
     private fun yAt(xs: FloatArray, ys: FloatArray, x: Float): Float {
         val i = (((x - xs[0]) / (xs[23] - xs[0])) * 23).toInt().coerceIn(0, 22)

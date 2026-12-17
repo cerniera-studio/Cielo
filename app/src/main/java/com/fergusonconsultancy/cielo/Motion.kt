@@ -32,17 +32,33 @@ class Spring(var x: Float, var stiffness: Float = 260f, var damping: Float = 24f
 /** A time-based move on one crisp deceleration curve, no overshoot (the tightness rules, 24 Oct). */
 class Tween(private val ms: Float, private val delayMs: Float = 0f) {
     private val start = SystemClock.uptimeMillis()
-    val raw get() = ((SystemClock.uptimeMillis() - start - delayMs) / ms).coerceIn(0f, 1f)
+    /** Milliseconds since this tween began (its delay included). */
+    val elapsed: Float get() = freezeMs ?: (SystemClock.uptimeMillis() - start).toFloat()
+    val raw get() = ((elapsed - delayMs) / ms).coerceIn(0f, 1f)
     val value get() = EASE.getInterpolation(raw)
-    val done get() = SystemClock.uptimeMillis() - start >= delayMs + ms
+    val done get() = elapsed >= delayMs + ms
 
     /** Progress of a piece that starts [lag] ms after this tween and lasts [len] ms. */
     fun at(lag: Float, len: Float = ms): Float =
-        EASE.getInterpolation(((SystemClock.uptimeMillis() - start - delayMs - lag) / len).coerceIn(0f, 1f))
+        EASE.getInterpolation(((elapsed - delayMs - lag) / len).coerceIn(0f, 1f))
 
-    fun over(totalMs: Float) = SystemClock.uptimeMillis() - start >= delayMs + totalMs
+    fun over(totalMs: Float) = elapsed >= delayMs + totalMs
 
-    companion object { val EASE get() = com.cerniera.kit.Kit.ease }
+    /** When (ms into this tween) the piece [lag]/[len] reached [v]: found by halving, to a tenth of a ms. */
+    fun reached(v: Float, lag: Float, len: Float = ms): Float {
+        var lo = delayMs + lag; var hi = delayMs + lag + len
+        repeat(14) {
+            val mid = (lo + hi) / 2
+            if (EASE.getInterpolation(((mid - delayMs - lag) / len).coerceIn(0f, 1f)) < v) lo = mid else hi = mid
+        }
+        return hi
+    }
+
+    companion object {
+        val EASE get() = com.cerniera.kit.Kit.ease
+        /** Tests only, debug builds: holds every tween at this many ms, so a moment mid-entrance can be photographed. */
+        @Volatile var freezeMs: Float? = null
+    }
 }
 
 /**
