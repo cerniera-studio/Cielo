@@ -18,6 +18,11 @@ Android app under Bellezza Necessaria. Ferguson Consultancy Designs.
   chance"). The event and its place come from Partenza (hosted by Fold Widgets, through the Kit);
   Cielo reads no calendar. On the page for where you are, or the first page. A switch in Settings.
 
+- **Schiarita** (19 Dec 2026): on a day of broken rain, the second line names the dry hours between
+  two spells ("Dry 12:00 to 16:00, between the rain"), and they are lit on the day's curve. At
+  least two hours, within the glance's twelve; "Mostly dry" when an hour is near the limit. Part of
+  Arrange by today; dry, steadily wet and one-spell days are unchanged.
+
 ## The light
 
 The screen has one light, and the sky sets every property of it: it sits where the sun is between

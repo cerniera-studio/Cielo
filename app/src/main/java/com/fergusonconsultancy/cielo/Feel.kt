@@ -5,8 +5,12 @@ import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioManager
 import android.media.AudioTrack
+import android.os.Build
+import android.os.VibrationAttributes
 import android.os.VibrationEffect
 import android.os.VibratorManager
+import android.view.HapticFeedbackConstants
+import android.view.View
 import kotlin.math.PI
 import kotlin.math.exp
 import kotlin.math.min
@@ -92,4 +96,20 @@ class Feel(context: Context) {
     }.getOrNull()
 
     private companion object { const val RATE = 44_100 }
+}
+
+/**
+ * Schiarita's edge, felt: rounder and lower than the hour's tick, like a drawer finding its stop.
+ * Through the touch channel, so the phone's own touch-feedback strength applies.
+ */
+object Detent {
+    fun soft(view: View) {
+        fun fallback() { view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK) }
+        val v = runCatching { view.context.getSystemService(VibratorManager::class.java)?.defaultVibrator }.getOrNull()
+        if (v == null || !v.hasVibrator() || !v.areAllPrimitivesSupported(VibrationEffect.Composition.PRIMITIVE_THUD)) { fallback(); return }
+        runCatching {
+            val e = VibrationEffect.startComposition().addPrimitive(VibrationEffect.Composition.PRIMITIVE_THUD, 0.35f).compose()
+            if (Build.VERSION.SDK_INT >= 33) v.vibrate(e, VibrationAttributes.createForUsage(VibrationAttributes.USAGE_TOUCH)) else v.vibrate(e)
+        }.onFailure { fallback() }
+    }
 }

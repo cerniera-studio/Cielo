@@ -29,11 +29,14 @@ object Today {
 
     private fun mm(f: Forecast, i: Int) = f.hPrecip.getOrElse(i) { 0.0 }.takeIf { !it.isNaN() } ?: 0.0
 
+    /** An hour that counts as rain: the verdict's 50%, or 30% with rain worth measuring. */
+    fun wetHour(f: Forecast, i: Int) = f.hRain[i] >= 50 || (mm(f, i) >= 0.3 && f.hRain[i] >= 30)
+
     /** The day's lead. Rain wins over light: a wet afternoon matters more than a bright morning. */
     fun lead(f: Forecast): Lead {
         val r = rest(f)
         if (r.isEmpty()) return Lead.PLAIN
-        val wetHours = r.count { f.hRain[it] >= 50 || (mm(f, it) >= 0.3 && f.hRain[it] >= 30) }
+        val wetHours = r.count { wetHour(f, it) }
         val total = r.sumOf { mm(f, it) }
         val wetNow = Weather.wet(f.code) && f.hRain.getOrElse(f.now) { 0 } >= 40
         if (wetNow || wetHours >= 2 || total >= 2.0) return Lead.RAIN
@@ -52,7 +55,7 @@ object Today {
 
     fun wettest(f: Forecast): Wet? {
         // The verdict's own threshold (50%), so the line never starts earlier than the glance above it
-        val wet = rest(f).filter { f.hRain[it] >= 50 || (mm(f, it) >= 0.3 && f.hRain[it] >= 30) }
+        val wet = rest(f).filter { wetHour(f, it) }
         if (wet.isEmpty()) return null
         // The longest unbroken run (a gap of one dry hour is still the same spell)
         var best = wet.first()..wet.first(); var cur = best

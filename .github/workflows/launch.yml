@@ -13,7 +13,7 @@ permissions:
 jobs:
   launch:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
@@ -57,7 +57,7 @@ jobs:
           ram-size: 4096M
           emulator-options: -no-window -gpu ${{ matrix.gpu }} -no-snapshot -noaudio -no-boot-anim -camera-back none -camera-front none
           disable-animations: false
-          script: bash .github/launch.sh && bash .github/windows.sh && bash .github/aria.sh && bash .github/showcase.sh
+          script: bash .github/launch.sh && bash .github/schiarita.sh && bash .github/windows.sh && bash .github/aria.sh && bash .github/showcase.sh
 
       - name: Publish screenshots to the screens branch
         if: always()
