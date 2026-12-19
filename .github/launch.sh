@@ -121,6 +121,31 @@ for spec in "24-approdo-cover-portrait 823x1920 320 0" "25-approdo-cover-landsca
   shot $1; check $1; approdo $1
 done
 echo "::notice::with Approdo: $(desc)"
+# The line belongs to a day (19 Dec): an event tomorrow shows on today ("tomorrow at"), on tomorrow
+# ("at"), and leaves on the fourth day. Then the turned cover scrolled to its foot: the Now tiles
+# must run the whole width, not sit under the week alone.
+adb shell am force-stop $PKG
+adb shell am start -W -n $PKG/.MainActivity --es landing "'Interview|Deansgate, Manchester M3 2BW|53.4794|-2.2453|1440'" >/dev/null; sleep 3
+pick() {  # row, shot name
+  read L T R B <<< "$(lay_get "['rows'][$1]")"
+  adb shell input tap $(( (L+R)/2 )) $(( (T+B)/2 )); sleep 2; shot $2
+}
+shape 32-day-main-today 1503x1568 280 0
+for i in $(seq 1 15); do lay | grep -q '"approdo":\[' && break; sleep 1; done
+pick 1 33-day-main-tomorrow; pick 4 34-day-main-fourth
+shape 35-day-cover-today 823x1920 320 1
+for i in $(seq 1 15); do lay | grep -q '"approdo":\[' && break; sleep 1; done
+shot 35-day-cover-today; pick 4 36-day-cover-fourth
+for i in 1 2 3; do adb shell input swipe 1400 700 1400 150 300; sleep 0.5; done; sleep 1
+shot 37-cover-landscape-foot
+python3 - "$(lay)" <<'PY'
+import sys,json
+d=json.loads(sys.argv[1]); t=d["tiles"]; l=d["header"][0]; r=d["rows"][0][2]
+rows={}
+for x in t: rows.setdefault(x[1],[]).append(x)
+bad=[y for y,x in rows.items() if abs(min(a[0] for a in x)-l)>2 or abs(max(a[2] for a in x)-r)>2]
+print("::error::turned cover: a row of tiles leaves part of the width empty" if bad or not t else f"::notice::turned cover: {len(t)} tiles in {len(rows)} row(s), each from {l} to {r}")
+PY
 adb shell am force-stop $PKG
 adb shell am start -W -n $PKG/.MainActivity --es landing none >/dev/null; sleep 2
 # Ieri: a stand-in yesterday 4° warmer than today all day (debug builds only). The trace sits under

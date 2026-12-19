@@ -20,6 +20,7 @@ Things the emulator can't show, checked by hand on the Galaxy Z Fold 8 Ultra. Of
 ## Approdo: the next event
 
 - [ ] With a place in the next diary event, the line at the foot names the right town and time
+- [ ] Choosing another day: the line stays only on today and on the event's own day
 
 ## The fold
 
@@ -30,4 +31,5 @@ Things the emulator can't show, checked by hand on the Galaxy Z Fold 8 Ultra. Of
 
 - [ ] Cover upright: the glance, the curve and all seven days in view
 - [ ] Cover turned: the glance beside the curve, nothing cut short
+- [ ] Cover turned, scrolled down: the Now tiles run the whole width in one row <!-- giro: cover turned -->
 - [ ] Main upright and main turned: two columns, the crease clear between them

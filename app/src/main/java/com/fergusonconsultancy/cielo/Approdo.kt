@@ -149,6 +149,13 @@ object Approdo {
         }
     }
 
+    /**
+     * Whether the event falls on [date] ("2026-12-20"), a day of the forecast. Looking at another day
+     * of the week, an event that isn't on it says nothing about it, so its line leaves.
+     */
+    fun isOn(start: Long, date: String?, zone: ZoneId = ZoneId.systemDefault()): Boolean =
+        date != null && Instant.ofEpochMilli(start).atZone(zone).toLocalDate().toString() == date.take(10)
+
     fun clock(start: Long, zone: ZoneId = ZoneId.systemDefault()): String =
         java.time.format.DateTimeFormatter.ofPattern("HH:mm", Locale.UK).format(Instant.ofEpochMilli(start).atZone(zone))
 
