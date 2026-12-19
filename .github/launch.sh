@@ -129,13 +129,15 @@ adb shell am start -W -n $PKG/.MainActivity --es landing "'Interview|Deansgate, 
 pick() {  # row, shot name
   read L T R B <<< "$(lay_get "['rows'][$1]")"
   adb shell input tap $(( (L+R)/2 )) $(( (T+B)/2 )); sleep 2; shot $2
+  got=$(adb shell run-as $PKG cat files/day.txt 2>/dev/null | tr -d '\r')
+  [ "$got" = "$1 $3" ] && echo "::notice::$2: day and diary line as they should be ($got)" || echo "::error::$2: expected '$1 $3', got '$got'"
 }
 shape 32-day-main-today 1503x1568 280 0
 for i in $(seq 1 15); do lay | grep -q '"approdo":\[' && break; sleep 1; done
-pick 1 33-day-main-tomorrow; pick 4 34-day-main-fourth
+pick 1 33-day-main-tomorrow true; pick 4 34-day-main-fourth false
 shape 35-day-cover-today 823x1920 320 1
 for i in $(seq 1 15); do lay | grep -q '"approdo":\[' && break; sleep 1; done
-shot 35-day-cover-today; pick 4 36-day-cover-fourth
+shot 35-day-cover-today; pick 4 36-day-cover-fourth false
 for i in 1 2 3; do adb shell input swipe 1400 700 1400 150 300; sleep 0.5; done; sleep 1
 shot 37-cover-landscape-foot
 python3 - "$(lay)" <<'PY'

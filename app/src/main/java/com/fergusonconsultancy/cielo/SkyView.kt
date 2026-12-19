@@ -1603,7 +1603,8 @@ class SkyView(context: Context) : View(context) {
         if (L.placesBtn.contains(x, y)) { onPlaces(); return }
         if (L.settingsBtn.contains(x, y)) { onSettings(); return }
         if (f == null) return
-        if (day != 0 && y < L.curve.top + 28 * dp && y > L.curve.top - 10 * dp && x > L.plot.right - 140 * dp) { chooseDay(0, f); return }
+        // Only over the words themselves: side by side, a day of the week can sit level with them
+        if (day != 0 && y < L.curve.top + 28 * dp && y > L.curve.top - 10 * dp && x > L.plot.right - 140 * dp && x < L.plot.right + 12 * dp) { chooseDay(0, f); return }
         val row = L.rows.indexOfFirst { it.contains(x, y) }
         if (row >= 0) chooseDay(if (row == day) 0 else row, f)
     }
@@ -1612,6 +1613,7 @@ class SkyView(context: Context) : View(context) {
         if (d == day) return
         fromFrac = currentFractions(f)
         day = d
+        if (debuggable) runCatching { java.io.File(context.filesDir, "day.txt").writeText("$d ${landingShows()}") }
         morph = Tween(420f)
         tick()
         describe(); invalidate()
