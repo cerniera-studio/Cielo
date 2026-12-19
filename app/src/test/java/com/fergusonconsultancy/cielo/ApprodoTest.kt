@@ -35,6 +35,15 @@ class ApprodoTest {
         assertEquals("tomorrow", Approdo.dayWord(at(11, 9), at(10, 21), london))
     }
 
+    @Test fun anEventBelongsToItsOwnDayOnly() {
+        assertEquals(true, Approdo.isOn(at(20, 12), "2026-12-20", london))
+        assertEquals(false, Approdo.isOn(at(20, 12), "2026-12-19", london))
+        assertEquals(false, Approdo.isOn(at(20, 12), "2026-12-24", london))
+        assertEquals(true, Approdo.isOn(at(20, 23, 59), "2026-12-20", london))
+        assertEquals(false, Approdo.isOn(at(21, 0), "2026-12-20", london))
+        assertEquals(false, Approdo.isOn(at(20, 12), null, london))
+    }
+
     @Test fun linesLongestFirst() {
         val l = Approdo.lines("Manchester", "", "14:00", "9°", "Light rain", 70)
         assertEquals("Manchester at 14:00 · 9°, light rain, 70% chance", l[0])
