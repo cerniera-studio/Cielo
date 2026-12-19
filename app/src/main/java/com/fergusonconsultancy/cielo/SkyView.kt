@@ -6,7 +6,9 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PathMeasure
+import android.graphics.RadialGradient
 import android.graphics.RectF
+import android.graphics.Shader
 import com.cerniera.kit.moonAt
 import android.os.SystemClock
 import android.text.TextPaint
@@ -105,6 +107,27 @@ class SkyView(context: Context) : View(context) {
     /** Ieri's gap for this forecast now, or null when there is nothing worth a line. */
     private fun ieriOf(f: Forecast?): Ieri.Gap? = if (f == null || !ieriOn) null else Ieri.gap(f.dayTemps(0), yesterdayOf(f), f.now % 24)
 
+    // Schiarita: the dry gap between two spells of rain, part of arranging by today. What was named
+    // last for each place is remembered, so the words hold still until a new forecast moves them
+    private val gapSeen = HashMap<String, Pair<Forecast, Schiarita.Gap?>>()
+    private val gapHeld = HashMap<String, Schiarita.Held>()
+
+    private fun gapOf(p: Place, f: Forecast?): Schiarita.Gap? {
+        if (f == null || !arrangeOn) return null
+        gapSeen[p.id]?.let { (of, g) -> if (of === f) return g }
+        val g = Schiarita.gap(f, gapHeld[p.id])
+        if (g != null) gapHeld[p.id] = Schiarita.hold(f, g) else gapHeld.remove(p.id)
+        gapSeen[p.id] = f to g
+        return g
+    }
+
+    /** The glance's second line: the dry gap when there is one, else Fluido's line for today. */
+    private fun todayLine(p: Place, f: Forecast, room: Float): String {
+        val g = gapOf(p, f) ?: return Today.line(f, leadOf(f), units)
+        val l = Schiarita.lines(f, g)
+        return l.firstOrNull { ink.meta.measureText(it) <= room } ?: l.last()
+    }
+
     private fun key(i: Int, p: Place, f: Forecast?) = "${if (landsOn(i)) approdo?.stamp else ""}|${ieriOf(f)?.stamp}|${p.id}|${f?.fetched}|$arrangeOn|$width|$height|${units.fahrenheit}|$topInset|$bottomInset|$leftInset|$rightInset|${p.id in failed}"
 
     private fun layFor(i: Int): Lay {
@@ -120,9 +143,18 @@ class SkyView(context: Context) : View(context) {
         fun r(x: RectF) = "[${x.left.toInt()},${x.top.toInt()},${x.right.toInt()},${x.bottom.toInt()}]"
         val json = "{\"plot\":${r(L.plot)},\"header\":${r(L.header)},\"rows\":[${L.rows.joinToString(",") { r(it) }}]," +
             "\"settings\":${r(L.settingsBtn)},\"places\":${r(L.placesBtn)},\"curve\":${r(L.curve)},\"hero\":${r(L.hero)},\"verdict\":${r(L.verdict)}," +
-            "\"tiles\":[${L.tiles.joinToString(",") { r(it.second) }}],\"approdo\":${L.approdo?.let { r(it) } ?: "null"},\"ieri\":${L.ieri?.let { r(it) } ?: "null"},\"density\":${dp}," +
+            "\"tiles\":[${L.tiles.joinToString(",") { r(it.second) }}],\"approdo\":${L.approdo?.let { r(it) } ?: "null"},\"ieri\":${L.ieri?.let { r(it) } ?: "null"},${gapJson(L)}\"density\":${dp}," +
             "\"view\":${height},\"bottomInset\":${bottomInset.toInt()},\"height\":${L.height.toInt()},\"wide\":${L.wide}}"
         runCatching { java.io.File(context.filesDir, "layout.json").writeText(json) }
+    }
+
+    /** For the launch test: the second line as drawn, and where the dry hours are lit. */
+    private fun gapJson(L: Lay): String {
+        val p = places.getOrNull(page) ?: return ""; val f = forecastOf(p) ?: return ""
+        val on = gapOf(p, f)?.on(0)
+        val s = L.plot.width() / 23f
+        return "\"line\":\"${todayLine(p, f, L.verdict.width())}\",\"lit\":" +
+            (on?.let { "[${(L.plot.left + s * it.first).toInt()},${(L.plot.left + s * min(23, it.last)).toInt()}]" } ?: "null") + ","
     }
 
     /** Today's lead (rain, light or plain), read when the forecast arrives. */
@@ -353,6 +385,8 @@ class SkyView(context: Context) : View(context) {
     private var scrubX = -1f
     private var scrubHour = -1
     private val calm = Spring(1f, stiffness = 180f, damping = 26f, eps = 0.002f)  // Concentrato: 1 is full ornament
+    private val bask = Spring(0f, stiffness = 260f, damping = 26f, eps = 0.002f)  // Schiarita: the light gathers under a finger in the gap
+    private var movedAt = 0L
     private val ghost = Spring(1f, stiffness = 240f, damping = 31f, eps = 0.002f)  // Ieri: yesterday shows under today only
     private var day = 0
     private var morph: Tween? = null
@@ -479,7 +513,11 @@ class SkyView(context: Context) : View(context) {
         moving = bump.step(dt) or moving
         moving = press.step(dt) or moving
         moving = sun.step(dt) or moving
-        if (scroller.isFinished && mode == Mode.NONE) calm.to(1f)
+        // A finger resting on the curve brings the words back (Schiarita), as letting go does
+        val resting = mode == Mode.SCRUB && now - movedAt > 110
+        if (scroller.isFinished && (mode == Mode.NONE || resting)) calm.to(1f)
+        if (mode == Mode.SCRUB && calm.target < 1f) moving = true
+        moving = bask.step(dt) or moving
         moving = calm.step(dt) or moving
         ghost.to(if (day == 0) 1f else 0f)
         moving = ghost.step(dt) or moving
@@ -662,12 +700,15 @@ class SkyView(context: Context) : View(context) {
             } else {
                 lines = L.verdictLines
                 // Fluido: one plain line, written for what today is about
-                sub = Today.line(f, leadOf(f), units)
+                // Schiarita: on a broken day, the dry hours between the rain instead
+                sub = todayLine(p, f, r.width())
             }
-            ink.statement.color = alpha(Palette.IVORY, ea)
+            // Sliding fast leaves the line and its light; the words come back as the finger rests
+            val wa = if (scrubbing) ea * (0.2f + 0.8f * k) else ea
+            ink.statement.color = alpha(Palette.IVORY, wa)
             var y = r.top + capHeight(ink.statement)
             lines.forEach { s -> c.drawText(s, r.left, y, ink.statement); y += ink.statement.textSize * 1.22f }
-            ink.meta.color = alpha(Palette.MUTED, ea)
+            ink.meta.color = alpha(Palette.MUTED, wa)
             // A narrow column (the cover held sideways) drops "feels" before it cuts a word
             val subFit = if (ink.meta.measureText(sub) <= r.width()) sub else fit(sub.substringBefore(" · feels"), ink.meta, r.width())
             c.drawText(subFit, r.left, y - ink.statement.textSize * 1.22f + ink.meta.textSize * 1.3f + 10 * dp, ink.meta)
@@ -681,7 +722,7 @@ class SkyView(context: Context) : View(context) {
             val (ex, ea, ey) = enter(3, 0)
             val save = c.save()
             c.translate(baseX + ex + lag(0.6f, prog), ey + yOf(L.curve.top))
-            drawCurve(c, L, f, current, ea, k)
+            drawCurve(c, L, p, f, current, ea, k)
             c.restoreToCount(save)
         }
 
@@ -842,7 +883,71 @@ class SkyView(context: Context) : View(context) {
         return FloatArray(24) { from[it] + (to[it] - from[it]) * m }
     }
 
-    private fun drawCurve(c: Canvas, L: Lay, f: Forecast, current: Boolean, ea: Float, k: Float) {
+    /** Light pooling on the axis: brightest at the foot, gone at the rim. Drawn scaled to each gap. */
+    private val pool = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        shader = RadialGradient(0f, 0f, 1f, intArrayOf(Palette.CHAMPAGNE, alpha(Palette.CHAMPAGNE, 0.42f), alpha(Palette.CHAMPAGNE, 0f)),
+            floatArrayOf(0f, 0.45f, 1f), Shader.TileMode.CLAMP)
+    }
+
+    /** A lit stretch of one day's axis: its ends in pixels, its hours, and how far it has come up. */
+    private class Lit(val x0: Float, val x1: Float, val hours: IntRange, val a: Float)
+
+    /** The gap's hours on the day shown, and on today while it fades to or from tomorrow. */
+    private fun litFor(g: Schiarita.Gap?, r: RectF, xs: FloatArray, reveal: Float, ea: Float): List<Lit> {
+        if (g == null) return emptyList()
+        val out = ArrayList<Lit>(2)
+        fun add(d: Int, a: Float) {
+            val on = g.on(d) ?: return
+            val x0 = xs[min(23, on.first)]
+            // It comes up behind the line as the line draws over those hours
+            val x1 = min(xs[min(23, on.last)], r.left + r.width() * reveal)
+            if (a > 0.005f && x1 - x0 > 2 * dp) out += Lit(x0, x1, on, a * ea)
+        }
+        add(0, ghost.x.coerceIn(0f, 1f))
+        if (day == 1) add(1, 1f - ghost.x.coerceIn(0f, 1f))
+        return out
+    }
+
+    /** Schiarita: the sky opening over the dry hours, a low pool of light standing on the axis. */
+    private fun drawPool(c: Canvas, l: Lit, axisY: Float) {
+        val cx = (l.x0 + l.x1) / 2; val half = (l.x1 - l.x0) / 2
+        val save = c.save()
+        c.clipRect(l.x0 - 30 * dp, axisY - 80 * dp, l.x1 + 30 * dp, axisY)
+        c.translate(cx, axisY)
+        c.scale(half * 1.12f, (44 + 14 * bask.x) * dp)
+        pool.alpha = (255 * l.a * (0.25f + 0.13f * bask.x)).roundToInt().coerceIn(0, 255)
+        c.drawCircle(0f, 0f, 1f, pool)
+        c.restoreToCount(save)
+    }
+
+    /** The dry hours themselves, glowing along the axis; those already gone are fainter, as the line is. */
+    private fun drawLit(c: Canvas, l: Lit, axisY: Float, nowX: Float) {
+        fun glow(a: Float, b: Float, s: Float) {
+            if (b - a < 0.5f * dp) return
+            line.strokeWidth = 8f * dp; line.color = alpha(Palette.CHAMPAGNE, 0.10f * s); c.drawLine(a, axisY, b, axisY, line)
+            line.strokeWidth = 5f * dp; line.color = alpha(Palette.CHAMPAGNE, 0.20f * s); c.drawLine(a, axisY, b, axisY, line)
+            line.strokeWidth = 2.4f * dp; line.color = alpha(Palette.CHAMPAGNE, s); c.drawLine(a, axisY, b, axisY, line)
+        }
+        val cut = nowX.coerceIn(l.x0, l.x1)
+        if (cut > l.x0) {
+            line.strokeWidth = 2.4f * dp; line.color = alpha(Palette.CHAMPAGNE, 0.4f * l.a)
+            c.drawLine(l.x0, axisY, cut, axisY, line)
+        }
+        glow(cut, l.x1, l.a)
+        line.strokeWidth = 1f * dp
+    }
+
+    /** How far the bead at [h] draws back from the light: most beside it, nothing a few hours off. */
+    private fun drawnBack(h: Int, lit: List<Lit>): Float {
+        var s = 0f
+        for (l in lit) {
+            if (h >= l.hours.last) s += 4.5f * dp * l.a * exp(-(h - l.hours.last) / 1.1f)
+            else if (h < l.hours.first) s -= 4.5f * dp * l.a * exp(-(l.hours.first - 1 - h) / 1.1f)
+        }
+        return s
+    }
+
+    private fun drawCurve(c: Canvas, L: Lay, p: Place, f: Forecast, current: Boolean, ea: Float, k: Float) {
         val r = L.plot
         // Label: which day, and the way back to today when another day is shown
         ink.label.color = alpha(Palette.MUTED, ea * (0.25f + 0.75f * k))
@@ -881,6 +986,11 @@ class SkyView(context: Context) : View(context) {
         }
         smooth(curvePath, xs, ys)
 
+        // Schiarita: the light stands behind both lines
+        val axisY = r.bottom + 6 * dp
+        val lit = litFor(gapOf(p, f), r, xs, reveal, ea)
+        lit.forEach { drawPool(c, it, axisY) }
+
         // Ieri: yesterday, already there before today draws over it. A stipple, not a line: the
         // trace of a day that has gone, on today's own scale, and left unbent by the finger
         val gA = ghost.x * ea * (0.35f + 0.65f * k)
@@ -916,7 +1026,6 @@ class SkyView(context: Context) : View(context) {
         }
 
         // Axis: a hairline, brighter between sunrise and sunset
-        val axisY = r.bottom + 6 * dp
         line.strokeWidth = 1f * dp; line.color = alpha(Palette.IVORY, 0.14f * ea)
         c.drawLine(r.left, axisY, r.right, axisY, line)
         val rise = f.minutes(f.dRise.getOrElse(day) { "" }); val set = f.minutes(f.dSet.getOrElse(day) { "" })
@@ -930,6 +1039,8 @@ class SkyView(context: Context) : View(context) {
             c.drawLine(riseX, axisY, setX, axisY, line)
             line.strokeWidth = 1f * dp
         }
+        val nowX = if (nowH >= 0) xs[nowH] + (xs[min(23, nowH + 1)] - xs[nowH]) * (minutesNow(f) / 60f) else r.left
+        lit.forEach { drawLit(c, it, axisY, nowX) }
         // Light-led: sunrise and sunset written where they fall, in place of the nearby anchors
         val lightMarks = if (lightLed && !(current && scrubX >= 0)) listOf(riseX to Today.clockOf(rise), setX to Today.clockOf(set)) else emptyList()
         lightMarks.forEach { (x, s) ->
@@ -960,7 +1071,9 @@ class SkyView(context: Context) : View(context) {
             val big = if (lead == Today.Lead.RAIN) 1.6f else 1f
             val a0 = ea * (min(1f, (0.2f + 0.8f * pr / 100f) * (if (big > 1f) 1.25f else 1f))) * (0.4f + 0.6f * k)
             val rad = (1.6f + 1.4f * pr / 100f) * big * dp
-            var bx = xs[h]; var by = axisY + 34 * dp; var ba = a0
+            // Schiarita: the rain on either side draws back to make room for the light
+            val hx = (xs[h] + drawnBack(h, lit)).coerceIn(r.left, r.right)
+            var bx = hx; var by = axisY + 34 * dp; var ba = a0
             if (falling && e != null) {
                 // Aria: each bead drops onto the axis as the line passes over its hour, falling as
                 // rain falls (accelerating), or as snow (slower, swaying); a downpour's lands with a ring
@@ -976,7 +1089,7 @@ class SkyView(context: Context) : View(context) {
                 if (!snow && wet > 0.5f && land in 0f..1f) {
                     line.strokeWidth = 0.8f * dp
                     line.color = alpha(Palette.ACQUA, a0 * 0.7f * (1f - land) * (wet - 0.5f) * 2f)
-                    c.drawCircle(xs[h], axisY + 34 * dp, rad + 7 * dp * land, line)
+                    c.drawCircle(hx, axisY + 34 * dp, rad + 7 * dp * land, line)
                 }
             }
             fill.color = alpha(Palette.ACQUA, ba)
@@ -1326,7 +1439,11 @@ class SkyView(context: Context) : View(context) {
                     lastY = e.y
                 }
                 when (mode) {
-                    Mode.SCRUB -> moveScrub(e.x, L)
+                    Mode.SCRUB -> {
+                        moveScrub(e.x, L)
+                        movedAt = SystemClock.uptimeMillis()
+                        vt?.computeCurrentVelocity(1); feelSpeed(abs(vt?.xVelocity ?: 0f))
+                    }
                     Mode.VERTICAL -> {
                         val d = lastY - e.y; lastY = e.y
                         if (scroll <= 0f && (d < 0 || pullRaw > 0)) {
@@ -1404,12 +1521,19 @@ class SkyView(context: Context) : View(context) {
     private fun moveScrub(x: Float, L: Lay) {
         scrubX = x.coerceIn(L.plot.left, L.plot.right)
         val h = (((scrubX - L.plot.left) / L.plot.width()) * 23f).roundToInt().coerceIn(0, 23)
-        if (h != scrubHour) { if (scrubHour >= 0) tick(); scrubHour = h }
+        if (h != scrubHour) {
+            // Schiarita: the light has edges you can feel, a soft detent going in and coming out
+            val on = places.getOrNull(page)?.let { gapOf(it, forecastOf(it)) }?.on(day)
+            fun inside(x: Int) = on != null && x >= on.first && x < on.last
+            if (scrubHour >= 0) { if (inside(h) != inside(scrubHour)) { if (hapticsOn) Detent.soft(this) } else tick() }
+            scrubHour = h
+            bask.to(if (inside(h)) 1f else 0f)
+        }
     }
 
     private fun endScrub() {
         if (scrubHour < 0 && bump.target == 0f) return
-        bump.to(0f); scrubHour = -1
+        bump.to(0f); bask.to(0f); scrubHour = -1
         postDelayed({ if (scrubHour < 0) { scrubX = -1f; invalidate() } }, 260)
     }
 
@@ -1438,6 +1562,7 @@ class SkyView(context: Context) : View(context) {
         val p = places[page]; val f = forecastOf(p)
         contentDescription = if (f == null) "${p.name}. ${statusLine(p, p.id in failed)}"
         else "${p.name}, ${units.t(f.temp)}, ${Weather.describe(f.code, f.isDay).first}. ${Weather.verdict(f)}. " +
+            (gapOf(p, f)?.let { Schiarita.lines(f, it).first() + ". " } ?: "") +
             (approdo?.takeIf { landsOn(page) }?.let { t ->
                 Approdo.lines(t.placeName, Approdo.dayWord(t.start, System.currentTimeMillis()), Approdo.clock(t.start), units.t(t.temp),
                     Weather.describe(t.code, t.isDay).first, t.rain).first() + ". "

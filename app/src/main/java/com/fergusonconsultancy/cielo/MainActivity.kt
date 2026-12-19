@@ -63,7 +63,16 @@ class MainActivity : Activity() {
         wide = resources.configuration.screenWidthDp >= 600
         mainScreen = com.cerniera.kit.Hinge.unfolded(this)
         sky.places = places
-        sky.forecastOf = { forecasts[it.id] }
+        // Tests only, debug builds: --es showers "now=9;10-11:80,16-19:80" lays an invented showery day
+        // over the real forecast (Schiarita)
+        val showers = if ((applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) intent?.getStringExtra("showers") else null
+        if (showers == null) sky.forecastOf = { forecasts[it.id] }
+        else {
+            val made = HashMap<String, Pair<Forecast, Forecast>>()
+            sky.forecastOf = { p -> forecasts[p.id]?.let { f ->
+                (made[p.id]?.takeIf { it.first === f } ?: (f to (Schiarita.standIn(f, showers) ?: f)).also { made[p.id] = it }).second
+            } }
+        }
         sky.onPlaces = { showPlaces() }
         sky.onSettings = { showSettings() }
         sky.onRefresh = { pulled(it) }
