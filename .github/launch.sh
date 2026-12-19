@@ -130,11 +130,12 @@ pick() {  # row, shot name
   read L T R B <<< "$(lay_get "['rows'][$1]")"
   adb shell input tap $(( (L+R)/2 )) $(( (T+B)/2 )); sleep 2; shot $2
   got=$(adb shell run-as $PKG cat files/day.txt 2>/dev/null | tr -d '\r')
-  [ "$got" = "$1 $3" ] && echo "::notice::$2: day and diary line as they should be ($got)" || echo "::error::$2: expected '$1 $3', got '$got'"
+  case "$got" in "$1 $3 "*WIND*SUN*FEELS*) ok=1;; *) ok=0;; esac   # Giorno: the day brings its own tiles
+  [ $ok = 1 ] && echo "::notice::$2: day and diary line as they should be ($got)" || echo "::error::$2: expected '$1 $3' with wind, sun and feels like, got '$got'"
 }
 shape 32-day-main-today 1503x1568 280 0
 for i in $(seq 1 15); do lay | grep -q '"approdo":\[' && break; sleep 1; done
-pick 1 33-day-main-tomorrow true; pick 4 34-day-main-fourth false
+pick 1 33-day-main-tomorrow true; pick 2 33b-day-main-third false; pick 6 33c-day-main-seventh false; pick 4 34-day-main-fourth false
 shape 35-day-cover-today 823x1920 320 1
 for i in $(seq 1 15); do lay | grep -q '"approdo":\[' && break; sleep 1; done
 shot 35-day-cover-today; pick 4 36-day-cover-fourth false
@@ -150,6 +151,11 @@ print("::error::turned cover: a row of tiles leaves part of the width empty" if 
 PY
 adb shell am force-stop $PKG
 adb shell am start -W -n $PKG/.MainActivity --es landing none >/dev/null; sleep 2
+# Giorno on the cover, upright: a chosen day, scrolled to its own tiles and the foot
+shape 38-day-cover-portrait 823x1920 320 0
+pick 2 39-day-cover-third true
+for i in 1 2 3; do adb shell input swipe 400 1500 400 300 300; sleep 0.5; done; sleep 1
+shot 40-day-cover-third-tiles
 # Ieri: a stand-in yesterday 4° warmer than today all day (debug builds only). The trace sits under
 # today's curve and the line "4° colder than yesterday …" under the glance, with the week whole.
 ieri() {

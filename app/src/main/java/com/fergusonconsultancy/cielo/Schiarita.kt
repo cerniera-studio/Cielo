@@ -117,6 +117,7 @@ object Schiarita {
         }
         Forecast(f.fetched, f.dDate[0] + "T%02d:10".format(now), now, f.hTemp[now], f.feels, f.humidity, code[now], f.hDay[now],
             f.wind, f.windDir, f.gusts, f.cloud, f.visibility, f.uv, f.hTime, f.hTemp, code, rain, mm, f.hDay,
-            f.dDate, f.dCode, f.dMax, f.dMin, f.dRain, f.dPrecip, f.dRise, f.dSet, f.dUv, f.aqi, f.offset, f.yTemp)
+            f.dDate, f.dCode, f.dMax, f.dMin, f.dRain, f.dPrecip, f.dRise, f.dSet, f.dUv, f.aqi, f.offset, f.yTemp,
+            f.dWind, f.dGust, f.dDir, f.dFeelsMax, f.dFeelsMin, f.dAqi)
     }.getOrNull()
 }

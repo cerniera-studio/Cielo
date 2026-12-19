@@ -113,7 +113,10 @@ class MainActivity : Activity() {
     }
 
     // ---- data ----
-    private fun stale(p: Place) = forecasts[p.id]?.let { System.currentTimeMillis() - it.fetched > 10 * 60_000 } ?: true
+    private fun stale(p: Place) = forecasts[p.id]?.let {
+        // A forecast kept before Giorno has no wind or feels-like for the coming days: ask again now
+        System.currentTimeMillis() - it.fetched > 10 * 60_000 || it.dWind.isEmpty()
+    } ?: true
 
     private fun refresh(p: Place, force: Boolean = false) {
         if (p.id in busy || (!force && !stale(p))) return

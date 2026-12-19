@@ -43,6 +43,9 @@ class Forecast(
      * index above still starts at today's midnight. Empty when the forecast was kept before Ieri.
      */
     val yTemp: DoubleArray = DoubleArray(0),
+    /** Giorno: each day's strongest wind and gust (km/h), its prevailing direction, feels-like range and worst air. */
+    val dWind: DoubleArray = DoubleArray(0), val dGust: DoubleArray = DoubleArray(0), val dDir: DoubleArray = DoubleArray(0),
+    val dFeelsMax: DoubleArray = DoubleArray(0), val dFeelsMin: DoubleArray = DoubleArray(0), val dAqi: DoubleArray = DoubleArray(0),
 ) {
     val days get() = dDate.size
 
@@ -100,12 +103,15 @@ object Weather {
             "wind_direction_10m,wind_gusts_10m,cloud_cover,visibility,uv_index,pressure_msl,dew_point_2m" +
             "&hourly=temperature_2m,weather_code,precipitation_probability,precipitation,is_day" +
             "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,precipitation_sum," +
-            "sunrise,sunset,uv_index_max"
+            "sunrise,sunset,uv_index_max," +
+            // Giorno: the tiles for a coming day
+            "wind_speed_10m_max,wind_gusts_10m_max,wind_direction_10m_dominant,apparent_temperature_max,apparent_temperature_min"
         val json = JSONObject(get(url))
         // Air quality is a separate service; without it everything else still shows
         runCatching {
-            val aq = JSONObject(get("https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${p.lat}&longitude=${p.lon}&current=european_aqi,grass_pollen,birch_pollen,alder_pollen&timezone=auto"))
+            val aq = JSONObject(get("https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${p.lat}&longitude=${p.lon}&current=european_aqi,grass_pollen,birch_pollen,alder_pollen&hourly=european_aqi&forecast_days=7&timezone=auto"))
             json.put("aq", aq.getJSONObject("current"))
+            aq.optJSONObject("hourly")?.let { json.put("aqHours", it) }
         }
         json.put("fetched", System.currentTimeMillis())
         val f = parse(json)
@@ -159,6 +165,10 @@ object Weather {
         val hTime = hAllTime.drop(hk)
         val now = hTime.indexOfFirst { it.take(13) == nowTime.take(13) }.coerceAtLeast(0)
         val aq = j.optJSONObject("aq")
+        fun daily(k: String) = d.optJSONArray(k)?.dd() ?: DoubleArray(0)
+        val dates = d.getJSONArray("time").ds()
+        val aqh = j.optJSONObject("aqHours")
+        val aqTimes = aqh?.optJSONArray("time")?.let { it.s(it.length()) } ?: emptyList()
         return Forecast(
             fetched = j.optLong("fetched", 0L), nowTime = nowTime, now = now,
             temp = cur.getDouble("temperature_2m"), feels = cur.num("apparent_temperature"),
@@ -169,13 +179,16 @@ object Weather {
             hTime = hTime, hTemp = allTemp.copyOfRange(hk, hAll), hCode = h.optJSONArray("weather_code").hi(),
             hRain = h.optJSONArray("precipitation_probability").hi(), hPrecip = h.optJSONArray("precipitation").hd(),
             hDay = h.optJSONArray("is_day").hi(1).map { it == 1 }.toBooleanArray(),
-            dDate = d.getJSONArray("time").ds(), dCode = d.optJSONArray("weather_code").di(),
+            dDate = dates, dCode = d.optJSONArray("weather_code").di(),
             dMax = d.getJSONArray("temperature_2m_max").dd(), dMin = d.getJSONArray("temperature_2m_min").dd(),
             dRain = d.optJSONArray("precipitation_probability_max").di(), dPrecip = d.optJSONArray("precipitation_sum").dd(),
             dRise = d.optJSONArray("sunrise").ds(), dSet = d.optJSONArray("sunset").ds(), dUv = d.optJSONArray("uv_index_max").dd(),
             aqi = aq?.num("european_aqi")?.roundToInt(),
             offset = j.optInt("utc_offset_seconds", 0),
             yTemp = allTemp.copyOfRange(maxOf(0, hk - 24), hk),
+            dWind = daily("wind_speed_10m_max"), dGust = daily("wind_gusts_10m_max"), dDir = daily("wind_direction_10m_dominant"),
+            dFeelsMax = daily("apparent_temperature_max"), dFeelsMin = daily("apparent_temperature_min"),
+            dAqi = if (aqTimes.isEmpty()) DoubleArray(0) else Giorno.airByDay(dates, aqTimes, aqh?.optJSONArray("european_aqi").d(aqTimes.size)),
         )
     }
 
