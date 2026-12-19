@@ -22,6 +22,11 @@ Things the emulator can't show, checked by hand on the Galaxy Z Fold 8 Ultra. Of
 - [ ] With a place in the next diary event, the line at the foot names the right town and time
 - [ ] Choosing another day: the line stays only on today and on the event's own day
 
+## Giorno: the chosen day's tiles
+
+- [ ] Choosing a day: the tiles and their heading change to that day, and settle without a jump
+- [ ] Back to today: the heading reads Now again, with the readings
+
 ## The fold
 
 - [ ] Unfolding, each piece comes out of the crease and nothing sits on it <!-- giro: main upright, main turned -->

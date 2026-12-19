@@ -80,7 +80,12 @@ class SkyView(context: Context) : View(context) {
     private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
 
     // ---- layout ----
-    private enum class Tile { WIND, SUN, FEELS, RAIN, UV, AIR, VIS }
+    /**
+     * Where the tiles go. [rows] above 0 is a fixed footprint (side by side with the day, where the
+     * page must hold still as days are chosen): each day's tiles are shared out to fill it. At 0 a
+     * day takes the rows it needs and the foot follows.
+     */
+    private class Grid(val l: Float, val r: Float, val top: Float, val tileH: Float, val across: Int, val rows: Int)
 
     private class Lay(
         val wide: Boolean, val crease: Float,
@@ -95,7 +100,10 @@ class SkyView(context: Context) : View(context) {
         val ieri: RectF? = null,
         /** The cover held sideways: what sits below the fold runs the full width, under all three columns. */
         val band: Boolean = false,
-    )
+        val grid: Grid? = null,
+    ) {
+        val byDay = HashMap<Int, List<Pair<Tile, RectF>>>()
+    }
 
     private val lays = HashMap<String, Lay>()
 
@@ -173,23 +181,26 @@ class SkyView(context: Context) : View(context) {
     /** Today's lead (rain, light or plain), read when the forecast arrives. */
     private fun leadOf(f: Forecast?): Today.Lead = if (f == null || !arrangeOn) Today.Lead.PLAIN else Today.lead(f)
 
-    private fun tilesFor(f: Forecast?): List<Tile> {
-        if (f == null) return emptyList()
-        val lead = leadOf(f)
-        val t = mutableListOf(Tile.WIND, Tile.SUN, Tile.FEELS)
-        // Giulietta: a tile shows only when it answers something today
-        val rain = f.dPrecip.getOrNull(0)?.takeIf { !it.isNaN() } ?: 0.0
-        if (rain >= 0.2 || (f.dRain.getOrNull(0) ?: 0) >= 30) t += Tile.RAIN
-        if ((f.dUv.getOrNull(0)?.takeIf { !it.isNaN() } ?: 0.0) >= 3.0) t += Tile.UV
-        if ((f.aqi ?: 0) > 40) t += Tile.AIR
-        if ((f.visibility ?: 99_999.0) < 5_000.0) t += Tile.VIS
-        // Fluido: the tile that answers today's lead comes first
-        when (lead) {
-            Today.Lead.RAIN -> { t -= Tile.RAIN; t.add(0, Tile.RAIN) }
-            Today.Lead.LIGHT -> { val uv = Tile.UV in t; t -= Tile.SUN; t -= Tile.UV; t.add(0, Tile.SUN); if (uv) t.add(1, Tile.UV) }
-            Today.Lead.PLAIN -> {}
-        }
-        return t
+    private fun tilesFor(f: Forecast?, d: Int = 0): List<Tile> = if (f == null) emptyList() else Giorno.tiles(f, d, leadOf(f))
+
+    /** The most rows any day of the week needs at [across] to a row. */
+    private fun mostRows(f: Forecast?, across: Int): Int =
+        if (f == null) 0 else (0 until min(7, f.days)).maxOfOrNull { (tilesFor(f, it).size + across - 1) / across } ?: 0
+
+    /** Day [d]'s tiles, in the same place as today's. */
+    private fun tilesOn(L: Lay, f: Forecast, d: Int): List<Pair<Tile, RectF>> {
+        if (d == 0) return L.tiles
+        val g = L.grid ?: return emptyList()
+        return L.byDay.getOrPut(d) { placeTiles(tilesFor(f, d), g) }
+    }
+
+    /** How far the foot sits from where today leaves it, moving with the day as it changes. */
+    private fun footShift(L: Lay, f: Forecast?): Float {
+        if (f == null || L.tiles.isEmpty()) return 0f
+        fun end(d: Int) = (tilesOn(L, f, d).lastOrNull()?.second?.bottom ?: L.tiles.last().second.bottom) - L.tiles.last().second.bottom
+        val to = end(day)
+        val m = morph?.value ?: return to
+        return end(fromDay) + (to - end(fromDay)) * m
     }
 
     /**
@@ -241,7 +252,7 @@ class SkyView(context: Context) : View(context) {
             plotH = (hh - bottomInset - 24 * dp - (topA + gapVC) - 30 * dp - 48 * dp).coerceAtLeast(190 * dp)
             // The week and its tiles likewise: rows breathe first, then the tiles, then the gaps
             val across = acrossWide
-            val tileRows = (kinds.size + across - 1) / across
+            val tileRows = mostRows(f, across)
             fun colB() = topInset + 18 * dp + weekH + n * rowH + (if (n > 0) gapNow else 0f) +
                 (if (kinds.isNotEmpty()) 22 * dp + tileRows * tileH + (tileRows - 1) * tileGap + gapFoot else 0f) + 96 * dp
             var spare = hh - bottomInset - colB()
@@ -286,7 +297,8 @@ class SkyView(context: Context) : View(context) {
         if (!wide) yb = clearOfFold(yb, kinds, tileH)
 
         val across = if (wide) acrossWide else 2
-        val tiles = placeTiles(kinds, bL, bR, across, tileH, yb)
+        val grid = Grid(bL, bR, yb, tileH, across, if (wide) mostRows(f, across) else 0)
+        val tiles = placeTiles(kinds, grid)
         if (tiles.isNotEmpty()) yb = tiles.last().second.bottom + gapFoot
 
         val foot = RectF(bL, yb, bR, yb + 96 * dp)
@@ -295,7 +307,7 @@ class SkyView(context: Context) : View(context) {
         val h = max(aBottom + 24 * dp, foot.bottom) + bottomInset
         return Lay(wide, crease, aL, aR, bL, bR, header, hero, verdict, vLines, curve, plot, week, weekLines, rows, tiles, foot, placesBtn, settingsBtn, h, fig,
             if (aH > 0f) RectF(aL, verdict.bottom - aH, aR, verdict.bottom) else null,
-            if (iH > 0f) RectF(aL, verdict.bottom - aH - iH, aR, verdict.bottom - aH) else null)
+            if (iH > 0f) RectF(aL, verdict.bottom - aH - iH, aR, verdict.bottom - aH) else null, grid = grid)
     }
 
     /**
@@ -323,37 +335,21 @@ class SkyView(context: Context) : View(context) {
         return if (top < hh && !whole) hh + 6 * dp else top
     }
 
-    /** Tiles under [top] (which leaves room for the "Now" label), [across] to a row; an odd last tile in pairs spans. */
-    private fun placeTiles(kinds: List<Tile>, l0: Float, r0: Float, across: Int, tileH: Float, top: Float): List<Pair<Tile, RectF>> {
-        if (kinds.isEmpty()) return emptyList()
-        val gap = 10 * dp
-        val y0 = top + 22 * dp
-        val tileW = (r0 - l0 - gap * (across - 1)) / across
-        return kinds.mapIndexed { i, k ->
-            val row = i / across; val colI = i % across
-            val last = across == 2 && i == kinds.size - 1 && kinds.size % 2 == 1
-            val l = if (last) l0 else l0 + colI * (tileW + gap)
-            val r = if (last) r0 else l + tileW
-            k to RectF(l, y0 + row * (tileH + gap), r, y0 + row * (tileH + gap) + tileH)
-        }
-    }
-
     /**
-     * Tiles across the whole glass in as few rows as keep each at least 112dp wide (five, the usual
-     * count, or six sit in one). Rows are balanced and each fills the width, so no hole is left.
+     * Tiles under the grid's top (which leaves room for the heading), shared out so every row fills
+     * the width: five over two rows sit three then two, never three, two and a hole.
      */
-    private fun spreadTiles(kinds: List<Tile>, l0: Float, r0: Float, tileH: Float, top: Float): List<Pair<Tile, RectF>> {
+    private fun placeTiles(kinds: List<Tile>, g: Grid): List<Pair<Tile, RectF>> {
         if (kinds.isEmpty()) return emptyList()
         val gap = 10 * dp
-        val most = ((r0 - l0 + gap) / (112 * dp + gap)).toInt().coerceAtLeast(1)
-        val rows = (kinds.size + most - 1) / most
+        val rows = max((kinds.size + g.across - 1) / g.across, min(g.rows, kinds.size))
         val out = ArrayList<Pair<Tile, RectF>>(kinds.size)
-        var y = top + 22 * dp
+        var y = g.top + 22 * dp
         for (row in 0 until rows) {
             val count = kinds.size / rows + if (row < kinds.size % rows) 1 else 0
-            val tw = (r0 - l0 - gap * (count - 1)) / count
-            for (i in 0 until count) { val l = l0 + i * (tw + gap); out += kinds[out.size] to RectF(l, y, l + tw, y + tileH) }
-            y += tileH + gap
+            val tw = (g.r - g.l - gap * (count - 1)) / count
+            for (i in 0 until count) { val l = g.l + i * (tw + gap); out += kinds[out.size] to RectF(l, y, l + tw, y + g.tileH) }
+            y += g.tileH + gap
         }
         return out
     }
@@ -397,7 +393,10 @@ class SkyView(context: Context) : View(context) {
         var yb = clearOfFold(ends + if (n > 0) 26 * dp else 0f, kinds, 112 * dp)
 
         // Below the fold, across the whole glass: the tiles, then Places, Settings and the credit on one line
-        val tiles = spreadTiles(kinds, left, right, 112 * dp, yb)
+        // (five, the usual count, or six to a row; each at least 112dp wide)
+        val most = ((right - left + 10 * dp) / (122 * dp)).toInt().coerceAtLeast(1)
+        val grid = Grid(left, right, yb, 112 * dp, most, mostRows(f, most))
+        val tiles = placeTiles(kinds, grid)
         if (tiles.isNotEmpty()) yb = tiles.last().second.bottom + 18 * dp
         val foot = RectF(left, yb, right, yb + 56 * dp)
         val placesBtn = RectF(left - 8 * dp, foot.top, left + 90 * dp, foot.top + 44 * dp)
@@ -405,7 +404,7 @@ class SkyView(context: Context) : View(context) {
         val h = max(max(curve.bottom, verdict.bottom) + 10 * dp, foot.bottom) + bottomInset
         return Lay(true, crease, aL, aR, bL, bR, header, hero, verdict, vLines, curve, plot, week, weekLines, rows, tiles, foot, placesBtn, settingsBtn, h, fig,
             if (aH > 0f) RectF(aL, verdict.bottom - aH, aR, verdict.bottom) else null,
-            if (iH > 0f) RectF(aL, verdict.bottom - aH - iH, aR, verdict.bottom - aH) else null, band = true)
+            if (iH > 0f) RectF(aL, verdict.bottom - aH - iH, aR, verdict.bottom - aH) else null, band = true, grid = grid)
     }
 
     // ---- motion state ----
@@ -427,6 +426,7 @@ class SkyView(context: Context) : View(context) {
     private val landed = Spring(1f, stiffness = 240f, damping = 31f, eps = 0.002f)
     private var landedOwn = false       // on the event's own day the line needs no "tomorrow"
     private var day = 0
+    private var fromDay = 0             // Giorno: whose tiles are leaving while the day changes
     private var morph: Tween? = null
     private var fromFrac: FloatArray? = null
     private var pressed = -1
@@ -537,7 +537,7 @@ class SkyView(context: Context) : View(context) {
         lastW = w
     }
 
-    private fun maxScroll(): Float = if (places.isEmpty() || height == 0) 0f else max(0f, layFor(page).height - height)
+    private fun maxScroll(): Float = if (places.isEmpty() || height == 0) 0f else layFor(page).let { L -> max(0f, L.height + footShift(L, forecastOf(places[page])) - height) }
 
     // ---- drawing ----
     override fun onDraw(c: Canvas) {
@@ -566,7 +566,11 @@ class SkyView(context: Context) : View(context) {
         // so those arrivals run a little longer before the entrance lets go
         val end = if (!airArrive) 900f else max(if ((air?.rain ?: 0f) > 0f) 1400f else 900f, 900f + 520f * (air?.haze ?: 0f))
         entrance?.let { if (it.over(end)) entrance = null else moving = true }
-        morph?.let { if (it.done) { morph = null; fromFrac = null } else moving = true }
+        morph?.let {
+            if (it.done) { morph = null; fromFrac = null } else moving = true
+            // A day with fewer tiles makes the page shorter: the end of it stays in hand
+            if (scroller.isFinished && mode == Mode.NONE) scroll = scroll.coerceAtMost(maxScroll())
+        }
         if (now < dotsUntil) moving = true
         if (refreshing()) moving = true
 
@@ -800,21 +804,42 @@ class SkyView(context: Context) : View(context) {
             c.restoreToCount(save)
         }
 
-        // ---- now: the tiles ----
+        // ---- the tiles: now, or the chosen day (Giorno) ----
         if (L.tiles.isNotEmpty()) {
             val base = (if (L.wide) 2 else 6) + L.rows.size / 2
+            val m = morph?.value ?: 1f
+            val to = tilesOn(L, f, day)
+            val from = if (m < 1f) tilesOn(L, f, fromDay) else null
+            // The old words go before the new ones come, so the two are never read through each other
+            val gone = if (from == null) 0f else (1f - 2.2f * m).coerceIn(0f, 1f)
+            val come = if (from == null) 1f else ((m - 0.45f) / 0.55f).coerceIn(0f, 1f)
             val (ex0, ea0, ey0) = enter(base, 1)
             val first = L.tiles.first().second
             val save0 = c.save()
             c.translate(baseX + ex0 + lag(0.85f, prog), ey0 + yOf(first.top))
-            ink.label.color = alpha(Palette.MUTED, ea0 * (0.25f + 0.75f * k))
-            c.drawText("NOW", first.left, first.top - 22 * dp + capHeight(ink.label), ink.label)
+            val hy = first.top - 22 * dp + capHeight(ink.label)
+            val ha = ea0 * (0.25f + 0.75f * k)
+            if (gone > 0f) { ink.label.color = alpha(Palette.MUTED, ha * gone); c.drawText(Giorno.heading(f, fromDay), first.left, hy, ink.label) }
+            ink.label.color = alpha(Palette.MUTED, ha * come)
+            c.drawText(Giorno.heading(f, day), first.left, hy, ink.label)
             c.restoreToCount(save0)
-            L.tiles.forEachIndexed { n, (kind, r) ->
+            for (n in 0 until max(to.size, from?.size ?: 0)) {
+                val b = to.getOrNull(n); val a = from?.getOrNull(n)
+                val rb = b?.second ?: a!!.second; val ra = a?.second ?: rb
+                // The tile itself stays and reshapes; only one without a partner comes or goes
+                val box = RectF(ra.left + (rb.left - ra.left) * m, ra.top + (rb.top - ra.top) * m, ra.right + (rb.right - ra.right) * m, ra.bottom + (rb.bottom - ra.bottom) * m)
+                val there = if (b == null) 1f - m else if (from != null && a == null) m else 1f
                 val (ex, ea, ey) = enter(base + 1 + n / 2, 1)
                 val save = c.save()
-                c.translate(baseX + ex + lag(0.9f, prog), ey + yOf(r.top))
-                drawTile(c, kind, r, f, ea, k)
+                c.translate(baseX + ex + lag(0.9f, prog), ey + yOf(box.top))
+                fill.color = alpha(Palette.SURFACE, ea * there)
+                c.drawRoundRect(box, 22 * dp, 22 * dp, fill)
+                fun words(kind: Tile, own: RectF, d: Int, a0: Float) {
+                    if (a0 < 0.01f) return
+                    drawTile(c, kind, RectF(box.left, box.top, box.left + own.width(), box.top + own.height()), f, d, ea * a0, k)
+                }
+                if (a != null) words(a.first, a.second, fromDay, gone)
+                if (b != null) words(b.first, b.second, day, come)
                 c.restoreToCount(save)
             }
         }
@@ -823,7 +848,7 @@ class SkyView(context: Context) : View(context) {
         run {
             val (ex, ea, ey) = enter(12, 1)
             val save = c.save()
-            c.translate(baseX + ex + lag(1f, prog), ey + yOf(L.foot.top))
+            c.translate(baseX + ex + lag(1f, prog), ey + yOf(L.foot.top) + footShift(L, f))
             ink.primary.color = alpha(Palette.CHAMPAGNE, ea)
             val y = L.placesBtn.centerY() + capHeight(ink.primary) / 2
             c.drawText("Places", L.placesBtn.left + 8 * dp, y, ink.primary)
@@ -1328,58 +1353,70 @@ class SkyView(context: Context) : View(context) {
         }
     }
 
-    private fun drawTile(c: Canvas, kind: Tile, r: RectF, f: Forecast, ea: Float, k: Float) {
-        fill.color = alpha(Palette.SURFACE, ea)
-        c.drawRoundRect(r, 22 * dp, 22 * dp, fill)
+    /** One tile's words and instrument for day [d]: readings on today, the forecast on any other day. */
+    private fun drawTile(c: Canvas, kind: Tile, r: RectF, f: Forecast, d: Int, ea: Float, k: Float) {
         val padX = 16 * dp
-        val label: String; val value: String; val sub: String
+        val label: String; val value: String
+        val sub: List<String>       // longest first: the first that fits on a line is drawn
         val ix = r.right - 30 * dp; val iy = r.top + 30 * dp
+        fun DoubleArray.on(): Double? = getOrNull(d)?.takeIf { !it.isNaN() }
         when (kind) {
             Tile.WIND -> {
-                label = "WIND"; value = f.wind?.let { units.w(it) } ?: "–"
-                sub = (f.windDir?.let { "From the " + Weather.compass(it) } ?: "") + (f.gusts?.takeIf { it >= (f.wind ?: 0.0) + 8 }?.let { " · gusts " + units.w(it).substringBefore(' ') } ?: "")
-                // The needle points where the wind is going
-                f.windDir?.let { Glyphs.needle(c, ix, iy, 13 * dp, (it + 180f) % 360f, dp, ea) }
+                val v = if (d == 0) f.wind else f.dWind.on()
+                val dir = if (d == 0) f.windDir else f.dDir.on()?.roundToInt()
+                val gust = (if (d == 0) f.gusts else f.dGust.on())?.takeIf { it >= (v ?: 0.0) + 8 }?.let { units.w(it).substringBefore(' ') }
+                label = if (d == 0) "WIND" else "WIND UP TO"; value = v?.let { units.w(it) } ?: "–"
+                sub = Giorno.wind(dir, gust)
+                // The needle points where the wind is going; level with the figure where the label needs the room
+                val clear = padX + ink.label.measureText(label) + 6 * dp <= ix - 13 * dp - r.left
+                val room = padX + ink.tile.measureText(value) + 6 * dp <= ix - 13 * dp - r.left
+                if (clear || room) dir?.let { Glyphs.needle(c, ix, if (clear) iy else r.top + 52 * dp + capHeight(ink.tile) / 2, 13 * dp, (it + 180f) % 360f, dp, ea) }
             }
             Tile.SUN -> {
-                val rise = f.dRise.getOrElse(0) { "" }; val set = f.dSet.getOrElse(0) { "" }
-                val t = f.daylight()
-                val up = t in 0f..1f
+                val rise = f.dRise.getOrElse(d) { "" }; val set = f.dSet.getOrElse(d) { "" }
+                val t = if (d == 0) f.daylight() else 0f
+                val up = d == 0 && t in 0f..1f
                 label = if (up) "SUNSET" else "SUNRISE"
                 value = if (up) set.drop(11).take(5) else (if (t > 1f) f.dRise.getOrElse(1) { rise } else rise).drop(11).take(5)
                 val mins = f.minutes(set) - f.minutes(rise)
-                sub = if (mins > 0) "${mins / 60} h ${"%02d".format(mins % 60)} m of daylight" else ""
-                Glyphs.sunArc(c, ix, iy + 7 * dp, 13 * dp, t, dp, ea)
+                sub = if (d > 0) listOf("Sunset " + set.drop(11).take(5))
+                    else if (mins > 0) "${mins / 60} h ${"%02d".format(mins % 60)} m".let { listOf("$it of daylight", "$it of light", "$it light") } else listOf("")
+                val tight = padX + ink.label.measureText(label) + 6 * dp > ix - 17 * dp - r.left
+                Glyphs.sunArc(c, if (tight) ix + 5 * dp else ix, iy + 7 * dp, (if (tight) 11 else 13) * dp, t, dp, ea)
             }
             Tile.FEELS -> {
-                label = "FEELS LIKE"; value = units.t(f.feels ?: f.temp)
-                sub = f.humidity?.let { "Humidity $it%" } ?: ""
-                // Three to a row, the label runs under the ring: there it sits level with the figure instead
-                val clear = padX + ink.label.measureText(label) + 6 * dp <= ix - 13 * dp - r.left
-                val ry = if (clear) iy else r.top + 52 * dp + capHeight(ink.tile) / 2
-                f.humidity?.let { Glyphs.ring(c, ix, ry, 12 * dp, it / 100f, Palette.ACQUA, dp, ea) }
+                label = "FEELS LIKE"
+                if (d == 0) {
+                    value = units.t(f.feels ?: f.temp)
+                    sub = listOf(f.humidity?.let { "Humidity $it%" } ?: "")
+                    // Three to a row, the label runs under the ring: there it sits level with the figure instead
+                    val clear = padX + ink.label.measureText(label) + 6 * dp <= ix - 13 * dp - r.left
+                    val ry = if (clear) iy else r.top + 52 * dp + capHeight(ink.tile) / 2
+                    f.humidity?.let { Glyphs.ring(c, ix, ry, 12 * dp, it / 100f, Palette.ACQUA, dp, ea) }
+                } else {
+                    value = units.t(f.dFeelsMax.on() ?: Double.NaN)
+                    sub = listOf(f.dFeelsMin.on()?.let { "As low as ${units.t(it)}" } ?: "")
+                }
             }
             Tile.RAIN -> {
-                val mm = f.dPrecip.getOrElse(0) { 0.0 }.takeIf { !it.isNaN() } ?: 0.0
-                label = "RAIN TODAY"; value = if (mm < 0.1) "Trace" else "%.1f mm".format(Locale.UK, mm)
-                val wettest = (0 until min(24, f.hRain.size)).maxByOrNull { f.hRain[it] * 1000 + (f.hPrecip.getOrElse(it) { 0.0 }.takeIf { v -> !v.isNaN() } ?: 0.0) * 10 }
-                sub = wettest?.let { "Wettest around ${f.hourOf(it)}" } ?: ""
+                val (v, w) = Giorno.rain(f, d)
+                label = if (d == 0) "RAIN TODAY" else if (v.endsWith("%")) "RAIN CHANCE" else "RAIN"; value = v; sub = w
             }
             Tile.UV -> {
-                val uv = f.dUv.getOrElse(0) { 0.0 }
-                label = "UV TODAY"; value = uv.roundToInt().toString()
-                sub = when { uv < 6 -> "Moderate"; uv < 8 -> "High"; uv < 11 -> "Very high"; else -> "Extreme" }
+                val uv = f.dUv.on() ?: 0.0
+                label = if (d == 0) "UV TODAY" else "UV"; value = uv.roundToInt().toString()
+                sub = listOf(when { uv < 6 -> "Moderate"; uv < 8 -> "High"; uv < 11 -> "Very high"; else -> "Extreme" })
                 Glyphs.ring(c, ix, iy, 12 * dp, (uv / 11).toFloat(), Palette.CHAMPAGNE, dp, ea)
             }
             Tile.AIR -> {
-                val q = f.aqi ?: 0
+                val q = Giorno.air(f, d)
                 label = "AIR QUALITY"; value = q.toString()
-                sub = when { q <= 60 -> "Moderate"; q <= 80 -> "Poor"; q <= 100 -> "Very poor"; else -> "Extremely poor" }
+                sub = listOf(when { q <= 60 -> "Moderate"; q <= 80 -> "Poor"; q <= 100 -> "Very poor"; else -> "Extremely poor" })
             }
             Tile.VIS -> {
                 val v = f.visibility ?: 0.0
                 label = "VISIBILITY"; value = if (v >= 1000) "%.1f km".format(Locale.UK, v / 1000) else "${v.roundToInt()} m"
-                sub = if (v < 1000) "Fog" else "Mist"
+                sub = listOf(if (v < 1000) "Fog" else "Mist")
             }
         }
         ink.label.color = alpha(Palette.MUTED, ea * (0.25f + 0.75f * k))
@@ -1387,9 +1424,9 @@ class SkyView(context: Context) : View(context) {
         ink.tile.color = alpha(Palette.IVORY, ea)
         c.drawText(fit(value, ink.tile, r.width() - 2 * padX), r.left + padX, r.top + 52 * dp + capHeight(ink.tile), ink.tile)
         ink.meta.color = alpha(Palette.MUTED, ea * (0.4f + 0.6f * k))
-        wrap(sub, ink.meta, r.width() - 2 * padX, 2).forEachIndexed { i, s ->
-            c.drawText(s, r.left + padX, r.top + 88 * dp + capHeight(ink.meta) + i * ink.meta.textSize * 1.3f, ink.meta)
-        }
+        val room = r.width() - padX - 10 * dp
+        val words = sub.firstOrNull { ink.meta.measureText(it) <= room } ?: fit(sub.last(), ink.meta, room)
+        c.drawText(words, r.left + padX, r.top + 88 * dp + capHeight(ink.meta), ink.meta)
     }
 
     private fun refreshing() = places.isNotEmpty() && (places[page].id in busy || (locating && places[page].here))
@@ -1600,8 +1637,9 @@ class SkyView(context: Context) : View(context) {
 
     private fun tap(x: Float, y: Float, L: Lay, f: Forecast?) {
         if (L.header.contains(x, y) && x < L.header.left + L.header.width() * 0.7f) { onPlaces(); return }
-        if (L.placesBtn.contains(x, y)) { onPlaces(); return }
-        if (L.settingsBtn.contains(x, y)) { onSettings(); return }
+        val footY = y - footShift(L, f)
+        if (L.placesBtn.contains(x, footY)) { onPlaces(); return }
+        if (L.settingsBtn.contains(x, footY)) { onSettings(); return }
         if (f == null) return
         // Only over the words themselves: side by side, a day of the week can sit level with them
         if (day != 0 && y < L.curve.top + 28 * dp && y > L.curve.top - 10 * dp && x > L.plot.right - 140 * dp && x < L.plot.right + 12 * dp) { chooseDay(0, f); return }
@@ -1612,8 +1650,9 @@ class SkyView(context: Context) : View(context) {
     private fun chooseDay(d: Int, f: Forecast) {
         if (d == day) return
         fromFrac = currentFractions(f)
+        fromDay = day
         day = d
-        if (debuggable) runCatching { java.io.File(context.filesDir, "day.txt").writeText("$d ${landingShows()}") }
+        if (debuggable) runCatching { java.io.File(context.filesDir, "day.txt").writeText("$d ${landingShows()} ${tilesFor(f, d).joinToString(",")}") }
         morph = Tween(420f)
         tick()
         describe(); invalidate()
