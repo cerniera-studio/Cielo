@@ -153,7 +153,7 @@ adb shell am force-stop $PKG
 adb shell am start -W -n $PKG/.MainActivity --es landing none >/dev/null; sleep 2
 # Giorno on the cover, upright: a chosen day, scrolled to its own tiles and the foot
 shape 38-day-cover-portrait 823x1920 320 0
-pick 2 39-day-cover-third true
+pick 2 39-day-cover-third false
 for i in 1 2 3; do adb shell input swipe 400 1500 400 300 300; sleep 0.5; done; sleep 1
 shot 40-day-cover-third-tiles
 # Ieri: a stand-in yesterday 4° warmer than today all day (debug builds only). The trace sits under
