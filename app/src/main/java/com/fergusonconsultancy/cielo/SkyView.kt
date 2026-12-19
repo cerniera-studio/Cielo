@@ -3,10 +3,12 @@ package com.fergusonconsultancy.cielo
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
+import android.graphics.ComposeShader
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.PorterDuff
 import android.graphics.PathMeasure
-import android.graphics.RadialGradient
+import android.graphics.LinearGradient
 import android.graphics.RectF
 import android.graphics.Shader
 import com.cerniera.kit.moonAt
@@ -708,7 +710,9 @@ class SkyView(context: Context) : View(context) {
             ink.statement.color = alpha(Palette.IVORY, wa)
             var y = r.top + capHeight(ink.statement)
             lines.forEach { s -> c.drawText(s, r.left, y, ink.statement); y += ink.statement.textSize * 1.22f }
-            ink.meta.color = alpha(Palette.MUTED, wa)
+            // The dry gap is an answer, not a caption: set in ivory, as the lines under it are
+            val named = !scrubbing && day == 0 && gapOf(p, f) != null
+            ink.meta.color = if (named) alpha(Palette.IVORY, 0.9f * wa) else alpha(Palette.MUTED, wa)
             // A narrow column (the cover held sideways) drops "feels" before it cuts a word
             val subFit = if (ink.meta.measureText(sub) <= r.width()) sub else fit(sub.substringBefore(" · feels"), ink.meta, r.width())
             c.drawText(subFit, r.left, y - ink.statement.textSize * 1.22f + ink.meta.textSize * 1.3f + 10 * dp, ink.meta)
@@ -883,10 +887,16 @@ class SkyView(context: Context) : View(context) {
         return FloatArray(24) { from[it] + (to[it] - from[it]) * m }
     }
 
-    /** Light pooling on the axis: brightest at the foot, gone at the rim. Drawn scaled to each gap. */
+    /**
+     * Light standing on the axis: even across the hours, soft at both sides, gone at its height.
+     * Made once in a unit box (-1 to 1 across, -1 to 0 up) and drawn scaled to each gap.
+     */
     private val pool = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        shader = RadialGradient(0f, 0f, 1f, intArrayOf(Palette.CHAMPAGNE, alpha(Palette.CHAMPAGNE, 0.42f), alpha(Palette.CHAMPAGNE, 0f)),
-            floatArrayOf(0f, 0.45f, 1f), Shader.TileMode.CLAMP)
+        fun ch(a: Float) = alpha(Palette.CHAMPAGNE, a)
+        val up = LinearGradient(0f, 0f, 0f, -1f, intArrayOf(ch(1f), ch(0.5f), ch(0.16f), ch(0f)), floatArrayOf(0f, 0.3f, 0.65f, 1f), Shader.TileMode.CLAMP)
+        val across = LinearGradient(-1f, 0f, 1f, 0f, intArrayOf(ch(0f), ch(0.5f), ch(1f), ch(1f), ch(0.5f), ch(0f)),
+            floatArrayOf(0f, 0.14f, 0.3f, 0.7f, 0.86f, 1f), Shader.TileMode.CLAMP)
+        shader = ComposeShader(up, across, PorterDuff.Mode.DST_IN)
     }
 
     /** A lit stretch of one day's axis: its ends in pixels, its hours, and how far it has come up. */
@@ -912,11 +922,10 @@ class SkyView(context: Context) : View(context) {
     private fun drawPool(c: Canvas, l: Lit, axisY: Float) {
         val cx = (l.x0 + l.x1) / 2; val half = (l.x1 - l.x0) / 2
         val save = c.save()
-        c.clipRect(l.x0 - 30 * dp, axisY - 80 * dp, l.x1 + 30 * dp, axisY)
         c.translate(cx, axisY)
-        c.scale(half * 1.12f, (44 + 14 * bask.x) * dp)
-        pool.alpha = (255 * l.a * (0.25f + 0.13f * bask.x)).roundToInt().coerceIn(0, 255)
-        c.drawCircle(0f, 0f, 1f, pool)
+        c.scale(half + 5 * dp, (52 + 14 * bask.x) * dp)
+        pool.alpha = (255 * l.a * (0.24f + 0.12f * bask.x)).roundToInt().coerceIn(0, 255)
+        c.drawRect(-1f, -1f, 1f, 0f, pool)
         c.restoreToCount(save)
     }
 
@@ -924,8 +933,9 @@ class SkyView(context: Context) : View(context) {
     private fun drawLit(c: Canvas, l: Lit, axisY: Float, nowX: Float) {
         fun glow(a: Float, b: Float, s: Float) {
             if (b - a < 0.5f * dp) return
-            line.strokeWidth = 8f * dp; line.color = alpha(Palette.CHAMPAGNE, 0.10f * s); c.drawLine(a, axisY, b, axisY, line)
-            line.strokeWidth = 5f * dp; line.color = alpha(Palette.CHAMPAGNE, 0.20f * s); c.drawLine(a, axisY, b, axisY, line)
+            line.strokeWidth = 8f * dp; line.color = alpha(Palette.CHAMPAGNE, 0.06f * s); c.drawLine(a, axisY, b, axisY, line)
+            line.strokeWidth = 6f * dp; line.color = alpha(Palette.CHAMPAGNE, 0.09f * s); c.drawLine(a, axisY, b, axisY, line)
+            line.strokeWidth = 4.2f * dp; line.color = alpha(Palette.CHAMPAGNE, 0.16f * s); c.drawLine(a, axisY, b, axisY, line)
             line.strokeWidth = 2.4f * dp; line.color = alpha(Palette.CHAMPAGNE, s); c.drawLine(a, axisY, b, axisY, line)
         }
         val cut = nowX.coerceIn(l.x0, l.x1)
@@ -941,8 +951,8 @@ class SkyView(context: Context) : View(context) {
     private fun drawnBack(h: Int, lit: List<Lit>): Float {
         var s = 0f
         for (l in lit) {
-            if (h >= l.hours.last) s += 4.5f * dp * l.a * exp(-(h - l.hours.last) / 1.1f)
-            else if (h < l.hours.first) s -= 4.5f * dp * l.a * exp(-(l.hours.first - 1 - h) / 1.1f)
+            if (h >= l.hours.last) s += 3.6f * dp * l.a * exp(-(h - l.hours.last) / 1.6f)
+            else if (h < l.hours.first) s -= 3.6f * dp * l.a * exp(-(l.hours.first - 1 - h) / 1.6f)
         }
         return s
     }

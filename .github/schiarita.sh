@@ -5,6 +5,9 @@
 set +e
 PKG=com.fergusonconsultancy.cielo
 mkdir -p shots; FAIL=0
+# The emulator's own launcher sometimes stops responding: keep its dialog off the pictures
+adb shell settings put global hide_error_dialogs 1
+adb shell input keyevent KEYCODE_HOME; sleep 1
 alive() { [ "$(adb get-state 2>/dev/null)" = "device" ] || { echo "::error::the emulator went offline at schiarita: $1"; exit 1; }; }
 shot() { adb exec-out screencap -p > "shots/schiarita-$1.png" </dev/null; alive "$1"; }
 lay() { adb shell run-as $PKG cat files/layout.json 2>/dev/null </dev/null; }
