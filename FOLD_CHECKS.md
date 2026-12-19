@@ -1,0 +1,33 @@
+# Still to see on the Fold
+
+Things the emulator can't show, checked by hand on the Galaxy Z Fold 8 Ultra. Officina reads this list, and Giro walks it; tick an item there, or here.
+
+## Schiarita: the dry gap
+
+- [ ] On a showery day, the second line names the dry hours between the rain, and they stay dry
+- [ ] Sliding a finger through the dry hours: a soft detent at each edge, the ordinary tick elsewhere
+
+## Aria: the weather arriving
+
+- [ ] After half an hour away, the page arrives as the weather outside: wind drifts it, rain drops its beads, cloud veils the sun
+- [ ] The click as the sun seats feels like the weather: crisp when clear, soft in rain
+- [ ] At night the moon seats instead, the right part of it lit <!-- giro: dark -->
+
+## Ieri: yesterday
+
+- [ ] Yesterday's dots can just be made out under today's line, and never get in its way
+
+## Approdo: the next event
+
+- [ ] With a place in the next diary event, the line at the foot names the right town and time
+
+## The fold
+
+- [ ] Unfolding, each piece comes out of the crease and nothing sits on it <!-- giro: main upright, main turned -->
+- [ ] Folding, the pieces come in from the hinge side <!-- giro: cover upright, cover turned -->
+
+## Shapes
+
+- [ ] Cover upright: the glance, the curve and all seven days in view
+- [ ] Cover turned: the glance beside the curve, nothing cut short
+- [ ] Main upright and main turned: two columns, the crease clear between them
