@@ -4,18 +4,18 @@ Things the emulator can't show, checked by hand on the Galaxy Z Fold 8 Ultra. Of
 
 ## Schiarita: the dry gap
 
-- [ ] On a showery day, the second line names the dry hours between the rain, and they stay dry
-- [ ] Sliding a finger through the dry hours: a soft detent at each edge, the ordinary tick elsewhere
+- [x] On a showery day, the second line names the dry hours between the rain, and they stay dry
+- [x] Sliding a finger through the dry hours: a soft detent at each edge, the ordinary tick elsewhere
 
 ## Aria: the weather arriving
 
-- [ ] After half an hour away, the page arrives as the weather outside: wind drifts it, rain drops its beads, cloud veils the sun
+- [x] After half an hour away, the page arrives as the weather outside: wind drifts it, rain drops its beads, cloud veils the sun
 - [ ] The click as the sun seats feels like the weather: crisp when clear, soft in rain
 - [ ] At night the moon seats instead, the right part of it lit <!-- giro: dark -->
 
 ## Ieri: yesterday
 
-- [ ] Yesterday's dots can just be made out under today's line, and never get in its way
+- [x] Yesterday's dots can just be made out under today's line, and never get in its way
 
 ## Approdo: the next event
 
@@ -29,12 +29,12 @@ Things the emulator can't show, checked by hand on the Galaxy Z Fold 8 Ultra. Of
 
 ## The fold
 
-- [ ] Unfolding, each piece comes out of the crease and nothing sits on it <!-- giro: main upright, main turned -->
-- [ ] Folding, the pieces come in from the hinge side <!-- giro: cover upright, cover turned -->
+- [x] Unfolding, each piece comes out of the crease and nothing sits on it <!-- giro: main upright, main turned -->
+- [x] Folding, the pieces come in from the hinge side <!-- giro: cover upright, cover turned -->
 
 ## Shapes
 
-- [ ] Cover upright: the glance, the curve and all seven days in view
-- [ ] Cover turned: the glance beside the curve, nothing cut short
+- [x] Cover upright: the glance, the curve and all seven days in view
+- [x] Cover turned: the glance beside the curve, nothing cut short
 - [ ] Cover turned, scrolled down: the Now tiles run the whole width in one row <!-- giro: cover turned -->
-- [ ] Main upright and main turned: two columns, the crease clear between them
+- [x] Main upright and main turned: two columns, the crease clear between them
