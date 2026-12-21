@@ -37,6 +37,51 @@ object Giorno {
         return t
     }
 
+    /** Gusts from about 40 mph (km/h): enough to be felt walking, so the wind leads. */
+    const val GUSTY = 64.0
+    /** Feels-like this far from the air's own temperature: worth knowing before going out. */
+    const val FEELS_APART = 3.0
+    /** UV from "high" on the index. */
+    const val UV_HIGH = 6.0
+    /** Air from "poor" on the European index. */
+    const val AIR_POOR = 60
+    /** Visibility under this (m): fog. */
+    const val FOG = 1_000.0
+
+    /**
+     * Rilievo ("what stands out", 21 Dec 2026): the day's tiles, most relevant first, for whichever
+     * day is on screen. What stands out that day leads, in this order: rain falling or forecast,
+     * gusts from about 40 mph, feels-like 3° or more from the air, UV high, air poor, fog (today),
+     * then the sun on a bright dry day. If fewer than two stand out, wind then feels-like follow,
+     * the everyday readings; the rest keep their usual order. The first two sit at the foot of the
+     * glance where there is room (the turned cover); every other shape reads them first too.
+     */
+    fun ranked(f: Forecast, d: Int, lead: Today.Lead): List<Tile> {
+        val all = tiles(f, d, Today.Lead.PLAIN)
+        fun DoubleArray.on(): Double? = getOrNull(d)?.takeIf { !it.isNaN() }
+        val gust = listOfNotNull(f.dGust.on(), if (d == 0) f.gusts else null).maxOrNull() ?: 0.0
+        val feelsApart = if (d == 0) f.feels?.let { kotlin.math.abs(it - f.temp) >= FEELS_APART } ?: false
+            else listOfNotNull(
+                f.dFeelsMax.on()?.let { m -> f.dMax.on()?.let { kotlin.math.abs(m - it) } },
+                f.dFeelsMin.on()?.let { m -> f.dMin.on()?.let { kotlin.math.abs(m - it) } },
+            ).any { it >= FEELS_APART }
+        val bright = if (d == 0) lead == Today.Lead.LIGHT
+            else Tile.RAIN !in all && f.dCode.getOrNull(d)?.let { Weather.describe(it).second.let { s -> s == Weather.Sky.CLEAR || s == Weather.Sky.PARTLY } } == true
+        val stand = buildList {
+            if (Tile.RAIN in all) add(Tile.RAIN)
+            if (gust >= GUSTY) add(Tile.WIND)
+            if (feelsApart) add(Tile.FEELS)
+            if ((f.dUv.on() ?: 0.0) >= UV_HIGH) add(Tile.UV)
+            if (air(f, d) > AIR_POOR) add(Tile.AIR)
+            if (d == 0 && (f.visibility ?: 99_999.0) < FOG) add(Tile.VIS)
+            if (bright) add(Tile.SUN)
+        }.filter { it in all }
+        val out = stand.toMutableList()
+        if (out.size < 2) listOf(Tile.WIND, Tile.FEELS).filter { it in all && it !in out }.forEach { if (out.size < 2) out += it }
+        all.filter { it !in out }.forEach { out += it }
+        return out
+    }
+
     /** The air's index: the reading now, or a coming day's worst hour (0 when it isn't forecast). */
     fun air(f: Forecast, d: Int): Int = if (d == 0) f.aqi ?: 0 else f.dAqi.on(d)?.roundToInt() ?: 0
 
