@@ -74,6 +74,9 @@ bad=[]
 if len(d["rows"])<7: bad.append(f"only {len(d['rows'])} days")
 if last>lim: bad.append(f"last day ends at {last}, view ends at {lim}")
 if curve>lim: bad.append(f"the day curve ends at {curve}, view ends at {lim}")
+# The top line reads straight across: the place, "Updated" and, side by side, TODAY and THE WEEK share one line
+ln=[x for x in d.get("lines",[]) if x>=0]
+if ln and max(ln)-min(ln)>1: bad.append(f"the top line is not straight across: {[round(x) for x in ln]}")
 print(("::error::" if bad else "::notice::")+f"{name}: "+("; ".join(bad) if bad else f"all 7 days and the curve in view (last row {last}, curve {curve}, view {lim}, page {d['height']})"))
 PY
 }

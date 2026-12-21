@@ -165,6 +165,7 @@ class SkyView(context: Context) : View(context) {
         val json = "{\"plot\":${r(L.plot)},\"header\":${r(L.header)},\"rows\":[${L.rows.joinToString(",") { r(it) }}]," +
             "\"settings\":${r(L.settingsBtn)},\"places\":${r(L.placesBtn)},\"curve\":${r(L.curve)},\"hero\":${r(L.hero)},\"verdict\":${r(L.verdict)}," +
             "\"tiles\":[${L.tiles.joinToString(",") { r(it.second) }}],\"approdo\":${L.approdo?.let { r(it) } ?: "null"},\"ieri\":${L.ieri?.let { r(it) } ?: "null"},${gapJson(L)}\"density\":${dp}," +
+            "\"lines\":[${headBase(L.header)},${if (L.wide) L.week.top + capHeight(ink.label) else -1f},${if (L.band) L.curve.top + capHeight(ink.label) else -1f}]," +
             "\"view\":${height},\"bottomInset\":${bottomInset.toInt()},\"height\":${L.height.toInt()},\"wide\":${L.wide}}"
         runCatching { java.io.File(context.filesDir, "layout.json").writeText(json) }
     }
@@ -193,6 +194,16 @@ class SkyView(context: Context) : View(context) {
         val g = L.grid ?: return emptyList()
         return L.byDay.getOrPut(d) { placeTiles(tilesFor(f, d), g) }
     }
+
+    /**
+     * The line the header's words stand on: the place and "Updated" share it, and wherever columns
+     * sit side by side the labels across the top (TODAY, THE WEEK) stand on it too, so the top line
+     * reads straight across the glass (21 Dec 2026: the place sat about 7dp below the labels).
+     */
+    private fun headBase(header: RectF) = header.centerY() + capHeight(ink.heading) / 2
+
+    /** Where a column's label block starts so its label stands on the header's line. */
+    private fun labelTop(header: RectF) = headBase(header) - capHeight(ink.label)
 
     /** How far the foot sits from where today leaves it, moving with the day as it changes. */
     private fun footShift(L: Lay, f: Forecast?): Float {
@@ -253,7 +264,7 @@ class SkyView(context: Context) : View(context) {
             // The week and its tiles likewise: rows breathe first, then the tiles, then the gaps
             val across = acrossWide
             val tileRows = mostRows(f, across)
-            fun colB() = topInset + 18 * dp + weekH + n * rowH + (if (n > 0) gapNow else 0f) +
+            fun colB() = labelTop(RectF(0f, topInset + 10 * dp, 1f, topInset + 54 * dp)) + weekH + n * rowH + (if (n > 0) gapNow else 0f) +
                 (if (kinds.isNotEmpty()) 22 * dp + tileRows * tileH + (tileRows - 1) * tileGap + gapFoot else 0f) + 96 * dp
             var spare = hh - bottomInset - colB()
             if (spare > 0 && n > 0) { val d = min(spare / n, 16 * dp); rowH += d; spare -= d * n }
@@ -289,7 +300,7 @@ class SkyView(context: Context) : View(context) {
         val curve = RectF(aL, curveTop, aR, plot.bottom + 48 * dp)
         val aBottom = curve.bottom
 
-        var yb = if (wide) topInset + 18 * dp else curve.bottom + gapCW
+        var yb = if (wide) labelTop(header) else curve.bottom + gapCW
         val week = RectF(bL, yb, bR, yb + weekH)
         yb = week.bottom
         val rows = (0 until n).map { RectF(bL, yb + it * rowH, bR, yb + (it + 1) * rowH) }
@@ -379,14 +390,14 @@ class SkyView(context: Context) : View(context) {
         val verdict = RectF(aL, hero.bottom + 4 * dp, aR, hero.bottom + 4 * dp + vH)
 
         // The day, the full height of the middle column
-        val curveTop = top + 10 * dp
+        val curveTop = labelTop(header)
         val plotH = (bottom - curveTop - 30 * dp - 48 * dp).coerceAtLeast(110 * dp)
         val plot = RectF(mL, curveTop + 30 * dp, mR, curveTop + 30 * dp + plotH)
         val curve = RectF(mL, curveTop, mR, plot.bottom + 48 * dp)
 
         // The week, every day in view: the summary keeps to one line and the rows share what is left
         val weekLines = if (f == null) emptyList() else wrap(Weather.weekLine(f), ink.body, cW, 1)
-        val week = RectF(bL, top + 10 * dp, bR, top + 10 * dp + 20 * dp + weekLines.size * ink.body.textSize * 1.3f + 4 * dp)
+        val week = RectF(bL, curveTop, bR, curveTop + 20 * dp + weekLines.size * ink.body.textSize * 1.3f + 4 * dp)
         val rowH = if (n == 0) 52 * dp else ((bottom - week.bottom) / n).coerceIn(34 * dp, 52 * dp)
         val rows = (0 until n).map { RectF(bL, week.bottom + it * rowH, bR, week.bottom + (it + 1) * rowH) }
         val ends = max(week.bottom + n * rowH, max(curve.bottom, verdict.bottom))
@@ -648,8 +659,9 @@ class SkyView(context: Context) : View(context) {
             val r = L.header
             ink.heading.color = alpha(Palette.IVORY, ea)
             val name = fit(p.name, ink.heading, (r.width() * 0.6f))
-            val cy = r.centerY()
-            c.drawText(name, r.left, cy + capHeight(ink.heading) / 2, ink.heading)
+            val base = headBase(r)
+            val cy = base - capHeight(ink.heading) / 2
+            c.drawText(name, r.left, base, ink.heading)
             val nw = ink.heading.measureText(name)
             // A fine chevron: the name opens the places
             line.strokeWidth = 1.4f * dp; line.color = alpha(Palette.MUTED, ea)
@@ -669,7 +681,7 @@ class SkyView(context: Context) : View(context) {
             }
             val stamp = statusStamp(p, f)
             ink.meta.color = alpha(Palette.MUTED, ea * (0.25f + 0.75f * k))
-            c.drawText(stamp, r.right - ink.meta.measureText(stamp), cy + capHeight(ink.meta) / 2, ink.meta)
+            c.drawText(stamp, r.right - ink.meta.measureText(stamp), base, ink.meta)
             c.restoreToCount(save)
         }
 
