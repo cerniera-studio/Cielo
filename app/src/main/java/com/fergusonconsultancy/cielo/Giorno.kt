@@ -103,11 +103,11 @@ object Giorno {
     /** A day's rain: how much, or how likely when there is next to none, and when it peaks. */
     fun rain(f: Forecast, d: Int): Pair<String, List<String>> {
         val mm = f.dPrecip.on(d) ?: 0.0
-        if (d > 0 && mm < 0.1) return "${f.dRain.getOrElse(d) { 0 }}%" to listOf("A trace at most")
+        if (d > 0 && mm < 0.1) return "${f.dRain.getOrElse(d) { 0 }}%" to listOf("A trace at most", "A trace")
         val hours = (d * 24 until minOf(d * 24 + 24, f.hRain.size))
         val wettest = hours.maxByOrNull { f.hRain[it] * 1000 + (f.hPrecip.on(it) ?: 0.0) * 10 }
         return (if (mm < 0.1) "Trace" else "%.1f mm".format(Locale.UK, mm)) to
-            (wettest?.let { listOf("Wettest around ${f.hourOf(it)}", "Wettest ${f.hourOf(it)}") } ?: listOf(""))
+            (wettest?.let { listOf("Wettest around ${f.hourOf(it)}", "Wettest ${f.hourOf(it)}", "Peak ${f.hourOf(it)}") } ?: listOf(""))
     }
 
     /** Each day's worst hour of the European index; NaN where fewer than half its hours are forecast. */

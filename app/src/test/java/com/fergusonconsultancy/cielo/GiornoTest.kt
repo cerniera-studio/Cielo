@@ -66,7 +66,7 @@ class GiornoTest {
 
     @Test fun rainPeaksOnItsOwnDay() {
         assertEquals("6.4 mm" to "Wettest around 14:00", Giorno.rain(week(), 2).let { it.first to it.second.first() })
-        assertEquals("33%" to listOf("A trace at most"), Giorno.rain(week(), 1))
+        assertEquals("33%" to listOf("A trace at most", "A trace"), Giorno.rain(week(), 1))
     }
 
     @Test fun airNeedsHalfADay() {

@@ -373,12 +373,14 @@ class SkyView(context: Context) : View(context) {
     }
 
     /** The cover held sideways: the glance, the day and the week side by side, each fitted to the height. */
-    private fun bandLayout(f: Forecast?, failedNow: Boolean, left: Float, right: Float, crease: Float, n: Int, kinds: List<Tile>, aH: Float = 0f, iH: Float = 0f): Lay {
+    private fun bandLayout(f: Forecast?, failedNow: Boolean, left: Float, right: Float, crease: Float, n: Int, kinds: List<Tile>, aH: Float = 0f, iH: Float = 0f, share: Float = 0.5f): Lay {
         val hh = height.toFloat()
         val gutter = 30 * dp
         val total = right - left - 2 * gutter
         val cW = max(330 * dp, total * 0.37f)        // the week needs its width for the range bars
-        val aW = (total - cW) * 0.44f
+        // The glance takes half of what the week leaves when its foot holds two tiles (Rilievo), so each
+        // still reads whole; otherwise the day's curve keeps the larger share
+        val aW = (total - cW) * if (kinds.isNotEmpty()) share else 0.44f
         val aL = left; val aR = aL + aW
         val mL = aR + gutter; val mR = right - cW - gutter
         val bL = right - cW; val bR = right
@@ -410,12 +412,14 @@ class SkyView(context: Context) : View(context) {
         val heldH = 112 * dp
         val heldBottom = if (n > 0) rows.last().bottom - 6 * dp else bottom
         val glanceEnd = heldBottom - heldH - 22 * dp - 12 * dp           // its heading, then a breath above it
-        val holds = kinds.isNotEmpty() && glanceEnd - header.bottom - 6 * dp - 4 * dp - vH >= 96 * dp
+        val holds = kinds.isNotEmpty() && (aW - 10 * dp) / 2 >= 100 * dp && glanceEnd - header.bottom - 6 * dp - 4 * dp - vH >= 96 * dp
         val roomHero = (if (holds) glanceEnd else bottom) - header.bottom - 6 * dp - 4 * dp - vH
         val fig = (150 * dp * ((roomHero - 22 * dp) / capFull)).coerceIn(80 * dp, 150 * dp)
         val heroH = max(min(capFull * fig / (150 * dp) + 22 * dp, roomHero), 96 * dp)
         val hero = RectF(aL, header.bottom + 6 * dp, aR, header.bottom + 6 * dp + heroH)
         val verdict = RectF(aL, hero.bottom + 4 * dp, aR, hero.bottom + 4 * dp + vH)
+        // No room for the pair after all: the curve takes back its larger share
+        if (!holds && kinds.isNotEmpty() && share > 0.44f) return bandLayout(f, failedNow, left, right, crease, n, kinds, aH, iH, 0.44f)
         val held = if (!holds) emptyList() else {
             val tw = (aW - 10 * dp) / 2
             listOf(RectF(aL, heldBottom - heldH, aL + tw, heldBottom), RectF(aL + tw + 10 * dp, heldBottom - heldH, aR, heldBottom))
@@ -1396,10 +1400,27 @@ class SkyView(context: Context) : View(context) {
         }
     }
 
+    /**
+     * The longest of [forms] that fits [room]. None fitting is a fault, never a look: the last is cut
+     * with an ellipsis and, in debug builds, written to cuts.txt so the launch test fails on it
+     * (21 Dec 2026: "Wettest 16..." and "Hum...y..." reached the phone).
+     */
+    private val cuts = LinkedHashSet<String>()
+    private fun pick(forms: List<String>, p: Paint, room: Float, kind: Tile? = null): String {
+        forms.firstOrNull { p.measureText(it) <= room + 0.5f }?.let { return it }
+        val last = forms.last()
+        if (kind != null && debuggable && cuts.add("$kind:$last")) runCatching { java.io.File(context.filesDir, "cuts.txt").writeText(cuts.joinToString("\n")) }
+        return fit(last, p as TextPaint, room)
+    }
+
     /** One tile's words and instrument for day [d]: readings on today, the forecast on any other day. */
     private fun drawTile(c: Canvas, kind: Tile, r: RectF, f: Forecast, d: Int, ea: Float, k: Float) {
-        val padX = 16 * dp
-        val label: String; val value: String
+        // Narrow (the two at the foot of the glance on the turned cover): tighter margins, every line
+        // in its short form, and an instrument only where it stands clear of the words
+        val narrow = r.width() < 130 * dp
+        val padX = (if (narrow) 14 else 16) * dp
+        val labels: List<String>    // longest first, like the small print
+        val value: String
         val sub: List<String>       // longest first: the first that fits on a line is drawn
         val ix = r.right - 30 * dp; val iy = r.top + 30 * dp
         fun DoubleArray.on(): Double? = getOrNull(d)?.takeIf { !it.isNaN() }
@@ -1408,62 +1429,68 @@ class SkyView(context: Context) : View(context) {
                 val v = if (d == 0) f.wind else f.dWind.on()
                 val dir = if (d == 0) f.windDir else f.dDir.on()?.roundToInt()
                 val gust = (if (d == 0) f.gusts else f.dGust.on())?.takeIf { it >= (v ?: 0.0) + 8 }?.let { units.w(it).substringBefore(' ') }
-                label = if (d == 0) "WIND" else "WIND UP TO"; value = v?.let { units.w(it) } ?: "–"
-                sub = Giorno.wind(dir, gust)
+                labels = if (d == 0) listOf("WIND") else listOf("WIND UP TO", "WIND"); value = v?.let { units.w(it) } ?: "–"
+                val label = pick(labels, ink.label, r.width() - 2 * padX)
+                sub = Giorno.wind(dir, gust) + listOfNotNull(gust?.let { "Gusts $it" }, dir?.let { Weather.compass(it) })
                 // The needle points where the wind is going; level with the figure where the label needs the room
                 val clear = padX + ink.label.measureText(label) + 6 * dp <= ix - 13 * dp - r.left
                 val room = padX + ink.tile.measureText(value) + 6 * dp <= ix - 13 * dp - r.left
-                if (clear || room) dir?.let { Glyphs.needle(c, ix, if (clear) iy else r.top + 52 * dp + capHeight(ink.tile) / 2, 13 * dp, (it + 180f) % 360f, dp, ea) }
+                if ((clear || room) && !narrow) dir?.let { Glyphs.needle(c, ix, if (clear) iy else r.top + 52 * dp + capHeight(ink.tile) / 2, 13 * dp, (it + 180f) % 360f, dp, ea) }
             }
             Tile.SUN -> {
                 val rise = f.dRise.getOrElse(d) { "" }; val set = f.dSet.getOrElse(d) { "" }
                 val t = if (d == 0) f.daylight() else 0f
                 val up = d == 0 && t in 0f..1f
-                label = if (up) "SUNSET" else "SUNRISE"
+                labels = listOf(if (up) "SUNSET" else "SUNRISE"); val label = labels[0]
                 value = if (up) set.drop(11).take(5) else (if (t > 1f) f.dRise.getOrElse(1) { rise } else rise).drop(11).take(5)
                 val mins = f.minutes(set) - f.minutes(rise)
                 sub = if (d > 0) listOf("Sunset " + set.drop(11).take(5))
                     else if (mins > 0) "${mins / 60} h ${"%02d".format(mins % 60)} m".let { listOf("$it of daylight", "$it of light", "$it light") } else listOf("")
                 val tight = padX + ink.label.measureText(label) + 6 * dp > ix - 17 * dp - r.left
-                Glyphs.sunArc(c, if (tight) ix + 5 * dp else ix, iy + 7 * dp, (if (tight) 11 else 13) * dp, t, dp, ea)
+                if (!tight || !narrow) Glyphs.sunArc(c, if (tight) ix + 5 * dp else ix, iy + 7 * dp, (if (tight) 11 else 13) * dp, t, dp, ea)
             }
             Tile.FEELS -> {
-                label = "FEELS LIKE"
+                labels = listOf("FEELS LIKE", "FEELS")
+                val label = pick(labels, ink.label, r.width() - 2 * padX)
                 if (d == 0) {
                     value = units.t(f.feels ?: f.temp)
-                    sub = listOf(f.humidity?.let { "Humidity $it%" } ?: "")
-                    // Three to a row, the label runs under the ring: there it sits level with the figure instead
+                    sub = f.humidity?.let { listOf("Humidity $it%", "$it% humidity", "$it% humid") } ?: listOf("")
+                    // Three to a row, the label runs under the ring: there it sits level with the figure
+                    // instead, and only where the figure leaves it clear room (21 Dec: it ran into "2°")
                     val clear = padX + ink.label.measureText(label) + 6 * dp <= ix - 13 * dp - r.left
+                    val room = padX + ink.tile.measureText(value) + 8 * dp <= ix - 13 * dp - r.left
                     val ry = if (clear) iy else r.top + 52 * dp + capHeight(ink.tile) / 2
-                    f.humidity?.let { Glyphs.ring(c, ix, ry, 12 * dp, it / 100f, Palette.ACQUA, dp, ea) }
+                    if (clear || room) f.humidity?.let { Glyphs.ring(c, ix, ry, 12 * dp, it / 100f, Palette.ACQUA, dp, ea) }
                 } else {
                     value = units.t(f.dFeelsMax.on() ?: Double.NaN)
-                    sub = listOf(f.dFeelsMin.on()?.let { "As low as ${units.t(it)}" } ?: "")
+                    sub = f.dFeelsMin.on()?.let { listOf("As low as ${units.t(it)}", "Low ${units.t(it)}") } ?: listOf("")
                 }
             }
             Tile.RAIN -> {
                 val (v, w) = Giorno.rain(f, d)
-                label = if (d == 0) "RAIN TODAY" else if (v.endsWith("%")) "RAIN CHANCE" else "RAIN"; value = v; sub = w
+                labels = (if (d == 0) listOf("RAIN TODAY") else if (v.endsWith("%")) listOf("RAIN CHANCE") else emptyList()) + "RAIN"; value = v; sub = w
             }
             Tile.UV -> {
                 val uv = f.dUv.on() ?: 0.0
-                label = if (d == 0) "UV TODAY" else "UV"; value = uv.roundToInt().toString()
+                labels = if (d == 0) listOf("UV TODAY", "UV") else listOf("UV"); value = uv.roundToInt().toString()
                 sub = listOf(when { uv < 6 -> "Moderate"; uv < 8 -> "High"; uv < 11 -> "Very high"; else -> "Extreme" })
-                Glyphs.ring(c, ix, iy, 12 * dp, (uv / 11).toFloat(), Palette.CHAMPAGNE, dp, ea)
+                val label = pick(labels, ink.label, r.width() - 2 * padX)
+                if (padX + ink.label.measureText(label) + 6 * dp <= ix - 13 * dp - r.left)
+                    Glyphs.ring(c, ix, iy, 12 * dp, (uv / 11).toFloat(), Palette.CHAMPAGNE, dp, ea)
             }
             Tile.AIR -> {
                 val q = Giorno.air(f, d)
-                label = "AIR QUALITY"; value = q.toString()
-                sub = listOf(when { q <= 60 -> "Moderate"; q <= 80 -> "Poor"; q <= 100 -> "Very poor"; else -> "Extremely poor" })
+                labels = listOf("AIR QUALITY", "AIR"); value = q.toString()
+                sub = when { q <= 60 -> listOf("Moderate"); q <= 80 -> listOf("Poor"); q <= 100 -> listOf("Very poor"); else -> listOf("Extremely poor", "Hazardous") }
             }
             Tile.VIS -> {
                 val v = f.visibility ?: 0.0
-                label = "VISIBILITY"; value = if (v >= 1000) "%.1f km".format(Locale.UK, v / 1000) else "${v.roundToInt()} m"
+                labels = listOf("VISIBILITY"); value = if (v >= 1000) "%.1f km".format(Locale.UK, v / 1000) else "${v.roundToInt()} m"
                 sub = listOf(if (v < 1000) "Fog" else "Mist")
             }
         }
         ink.label.color = alpha(Palette.MUTED, ea * (0.25f + 0.75f * k))
-        c.drawText(label, r.left + padX, r.top + 18 * dp + capHeight(ink.label), ink.label)
+        c.drawText(pick(labels, ink.label, r.width() - 2 * padX, kind), r.left + padX, r.top + 18 * dp + capHeight(ink.label), ink.label)
         ink.tile.color = alpha(Palette.IVORY, ea)
         // A narrow tile (two at the foot of the glance): where the figure and its unit don't fit at
         // full size, the unit steps down to the small print on the same line, as a maker would set
@@ -1475,11 +1502,11 @@ class SkyView(context: Context) : View(context) {
             val nw = ink.tile.measureText(num)
             c.drawText(num, r.left + padX, vy, ink.tile)
             ink.meta.color = alpha(Palette.MUTED, ea * (0.4f + 0.6f * k))
-            c.drawText(fit(unit, ink.meta, vRoom - nw - 4 * dp), r.left + padX + nw + 4 * dp, vy, ink.meta)
-        } else c.drawText(fit(value, ink.tile, vRoom), r.left + padX, vy, ink.tile)
+            c.drawText(pick(listOf(unit), ink.meta, vRoom - nw - 4 * dp, kind), r.left + padX + nw + 4 * dp, vy, ink.meta)
+        } else c.drawText(pick(listOf(value), ink.tile, vRoom, kind), r.left + padX, vy, ink.tile)
         ink.meta.color = alpha(Palette.MUTED, ea * (0.4f + 0.6f * k))
         val room = r.width() - padX - 10 * dp
-        val words = sub.firstOrNull { ink.meta.measureText(it) <= room } ?: fit(sub.last(), ink.meta, room)
+        val words = pick(sub, ink.meta, room, kind)
         c.drawText(words, r.left + padX, r.top + 88 * dp + capHeight(ink.meta), ink.meta)
     }
 
