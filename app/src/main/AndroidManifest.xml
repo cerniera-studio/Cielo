@@ -14,15 +14,19 @@
     <!-- Unisono: Fold Widgets is told when the home forecast moves -->
     <queries>
         <package android:name="com.fergusonconsultancy.foldwidgets" />
+        <!-- Approdo reads Partenza (com.cerniera.partenza): that <provider> query comes from the Kit's
+             manifest and merges in here. A second copy in this file breaks the manifest merger. -->
     </queries>
 
     <application
-        android:label="Cielo"
+        android:label="@string/app_name"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher"
         android:theme="@style/Cielo"
         android:supportsRtl="true"
-        android:allowBackup="true">
+        android:usesCleartextTraffic="false"
+        android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules">
 
         <!-- The fold is handled in place, so the app can animate from one screen to the other -->
         <activity
@@ -37,7 +41,8 @@
             </intent-filter>
         </activity>
 
-        <!-- Fluido: the next rain, shared with the family's apps (Senso in the Kit). Times and chances only -->
+        <!-- Fluido: the next rain, shared with the family's apps (Senso in the Kit). Times and chances only,
+             and only to Cerniera's own apps (the provider checks the caller) -->
         <provider
             android:name=".RainProvider"
             android:authorities="com.cerniera.cielo.rain"

@@ -3,25 +3,45 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+// The Play identity lives in gradle.properties (CIELO_VERSION_CODE, CIELO_VERSION_NAME) so it only ever
+// moves forward on purpose. The GitHub build number is kept apart as BuildConfig.BUILD, so Settings can
+// still say which build is on the phone.
+val cieloVersionCode = (findProperty("CIELO_VERSION_CODE") as String?)?.toInt() ?: error("CIELO_VERSION_CODE is missing from gradle.properties")
+val cieloVersionName = (findProperty("CIELO_VERSION_NAME") as String?) ?: error("CIELO_VERSION_NAME is missing from gradle.properties")
+val buildNumber = System.getenv("GITHUB_RUN_NUMBER") ?: "local"
+
 android {
     namespace = "com.fergusonconsultancy.cielo"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.fergusonconsultancy.cielo"
-        // Android 11: the hinge angle sensor and LocationManager.getCurrentLocation
+        // Android 12: the hinge angle sensor and LocationManager.getCurrentLocation
         minSdk = 31
-        targetSdk = 35
-        // Each GitHub build gets a higher number so it installs as an update
-        versionCode = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
-        versionName = "1.0." + (System.getenv("GITHUB_RUN_NUMBER") ?: "0")
+        targetSdk = 36
+        versionCode = cieloVersionCode
+        versionName = cieloVersionName
+        buildConfigField("String", "BUILD", "\"$buildNumber\"")
     }
 
-    // One fixed key for every build, so new APKs install over the old one (new key 23 Nov 2026).
-    // The key file is encrypted; its password lives only in the cerniera-studio org secret
-    // CERNIERA_SIGNING_PASSWORD, which the build workflow passes in. Without it (a local build)
-    // Android's own debug key is used, and that APK will not install over the phone's copy.
+    buildFeatures {
+        buildConfig = true
+    }
+
+    // Phone builds (debug, the APK Officina installs): one fixed key for every build, so new APKs install
+    // over the old one (new key 23 Nov 2026). The key file is encrypted; its password lives only in the
+    // cerniera-studio org secret CERNIERA_SIGNING_PASSWORD. Without it (a local build) Android's own debug
+    // key is used, and that APK will not install over the phone's copy.
+    //
+    // Play builds (release, the .aab uploaded to Google Play): signed only from the environment, with the
+    // upload key held in the repo's GitHub secrets. No key file for release is ever kept in the repo.
+    // Without all four variables the bundle is built unsigned (fine for checks, not for upload).
     val signingPassword = System.getenv("CERNIERA_SIGNING_PASSWORD")
+    val releaseStoreFile = System.getenv("RELEASE_STORE_FILE")
+    val releaseStorePassword = System.getenv("RELEASE_STORE_PASSWORD")
+    val releaseKeyAlias = System.getenv("RELEASE_KEY_ALIAS")
+    val releaseKeyPassword = System.getenv("RELEASE_KEY_PASSWORD")
+    val canSignRelease = listOf(releaseStoreFile, releaseStorePassword, releaseKeyAlias, releaseKeyPassword).none { it.isNullOrBlank() }
     signingConfigs {
         if (!signingPassword.isNullOrBlank()) getByName("debug") {
             storeFile = rootProject.file("signing/cielo-2026.p12")
@@ -30,6 +50,12 @@ android {
             keyAlias = "cielo"
             keyPassword = signingPassword
         }
+        if (canSignRelease) create("release") {
+            storeFile = file(releaseStoreFile!!)
+            storePassword = releaseStorePassword
+            keyAlias = releaseKeyAlias
+            keyPassword = releaseKeyPassword
+        }
     }
 
     buildTypes {
@@ -37,7 +63,10 @@ android {
             signingConfig = signingConfigs.getByName("debug")
         }
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            if (canSignRelease) signingConfig = signingConfigs.getByName("release")
         }
     }
 

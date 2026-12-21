@@ -53,8 +53,23 @@ class Unisono : ContentProvider() {
         val home = RainProvider.home(c)
         val have = Weather.cached(c, home)
         val ok = if (have != null && !stale(have.fetched, System.currentTimeMillis(), maxAge)) true
-            else runCatching { Weather.refresh(c, home) }.isSuccess
+            else fetchWithin(c, home, TIMEOUT_MS)
         return Bundle().apply { putBoolean("ok", ok) }
+    }
+
+    /**
+     * The fetch runs on Cielo's own thread and Fold Widgets waits at most [ms] for it: a slow network
+     * never holds the widget's thread, and the abandoned fetch is cancelled, not left running.
+     */
+    private fun fetchWithin(c: android.content.Context, home: Place, ms: Long): Boolean {
+        val future = io.submit<Boolean> { runCatching { Weather.refresh(c, home) }.isSuccess }
+        return try {
+            future.get(ms, java.util.concurrent.TimeUnit.MILLISECONDS)
+        } catch (e: Exception) {
+            future.cancel(true)
+            if (e is InterruptedException) Thread.currentThread().interrupt()
+            false
+        }
     }
 
     override fun getType(uri: Uri) = "vnd.android.cursor.item/vnd.cerniera.sky"
@@ -67,6 +82,9 @@ class Unisono : ContentProvider() {
         val URI: Uri by lazy { Uri.parse("content://$AUTHORITY/home") }
         val COLUMNS = arrayOf("name", "lat", "lon", "here", "fetched", "forecast")
         const val WIDGETS = "com.fergusonconsultancy.foldwidgets"
+        /** How long Fold Widgets' "refresh" may wait for a fetch before it is given up. */
+        const val TIMEOUT_MS = 15_000L
+        private val io = java.util.concurrent.Executors.newCachedThreadPool()
         /** Fold Widgets' receiver for "Cielo's forecast moved". */
         const val MOVED = "com.cerniera.UNISONO"
 

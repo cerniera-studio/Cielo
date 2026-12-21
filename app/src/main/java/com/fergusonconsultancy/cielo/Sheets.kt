@@ -3,7 +3,9 @@ package com.fergusonconsultancy.cielo
 import com.cerniera.kit.Tier
 import android.annotation.SuppressLint
 import android.content.Context
+import android.content.Intent
 import android.graphics.drawable.GradientDrawable
+import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.text.Editable
@@ -133,6 +135,10 @@ class PlacesSheet(
 
     private val field = EditText(context)
     private val note: TextView = Bits.run { context.words("", 13.5f, Palette.MUTED, 450).apply { setPadding(0, context.dp(12f).toInt(), 0, 0); visibility = GONE } }
+    /** A champagne action under the note, when the note has a way out ("Open app settings"). */
+    private val noteAction: TextView = Bits.run { context.words("", 15f, Palette.CHAMPAGNE, 600).apply {
+        minHeight = context.dp(48f).toInt(); gravity = Gravity.CENTER_VERTICAL; visibility = GONE
+    } }
     private val results = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
     private val saved = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
     private val handler = Handler(Looper.getMainLooper())
@@ -167,6 +173,7 @@ class PlacesSheet(
             }
             body.addView(field, LinearLayout.LayoutParams(-1, c.dp(54f).toInt()).apply { topMargin = c.dp(22f).toInt() })
             body.addView(note)
+            body.addView(noteAction, LinearLayout.LayoutParams(-2, -2))
             body.addView(results)
             body.addView(c.words("Use my location", 15f, Palette.CHAMPAGNE, 600).apply {
                 setPadding(0, c.dp(20f).toInt(), 0, c.dp(6f).toInt())
@@ -229,7 +236,26 @@ class PlacesSheet(
         }
     }
 
-    fun say(s: String) { note.text = s; note.visibility = if (s.isEmpty()) GONE else VISIBLE }
+    /** A line under the field, and optionally one action beneath it; an empty line clears both. */
+    fun say(s: String, actionLabel: String? = null, onAction: (() -> Unit)? = null) {
+        note.text = s; note.visibility = if (s.isEmpty()) GONE else VISIBLE
+        if (s.isNotEmpty() && actionLabel != null && onAction != null) {
+            noteAction.text = actionLabel
+            noteAction.contentDescription = actionLabel
+            noteAction.setOnClickListener { onAction() }
+            noteAction.visibility = VISIBLE
+        } else {
+            noteAction.setOnClickListener(null)
+            noteAction.visibility = GONE
+        }
+    }
+
+    /** A search still waiting out its pause is dropped with the sheet, so it never runs on a closed one. */
+    override fun onDetachedFromWindow() {
+        pending?.let { handler.removeCallbacks(it) }
+        pending = null
+        super.onDetachedFromWindow()
+    }
 }
 
 class SettingsSheet(
@@ -271,7 +297,44 @@ class SettingsSheet(
                     setPadding(0, c.dp(30f).toInt(), 0, 0); setLineSpacing(0f, 1.25f)
                 })
                 body.addView(c.words("Cielo $version · Cerniera", 12.5f, Palette.FAINT, 450).apply { setPadding(0, c.dp(8f).toInt(), 0, 0) })
+                about(c)
             }
+        }
+    }
+
+    // ---- About: a quiet way out to the rest of Cerniera and the privacy policy (Play, 21 Dec 2026) ----
+    private fun about(c: Context) = with(Bits) {
+        body.addView(c.label("About"))
+        body.addView(link(c, c.getString(R.string.more_from_cerniera_title), c.getString(R.string.more_from_cerniera_detail), R.string.url_play_developer))
+        body.addView(View(c).apply { setBackgroundColor(Palette.HAIRLINE) }, LinearLayout.LayoutParams(-1, maxOf(1, c.dp(0.5f).toInt())))
+        body.addView(link(c, c.getString(R.string.privacy_policy_title), null, R.string.url_privacy_policy))
+    }
+
+    /** One champagne row that leaves for the web: title, an optional line beneath, and ↗ at the edge. */
+    private fun link(c: Context, title: String, detail: String?, url: Int): View = with(Bits) {
+        val r = LinearLayout(c).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = c.dp(48f).toInt()
+            setPadding(0, c.dp(10f).toInt(), 0, c.dp(10f).toInt())
+            contentDescription = title + (detail?.let { ". $it" } ?: "") + ". Opens in the browser"
+            setOnClickListener { open(c, c.getString(url)) }
+        }
+        val t = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL }
+        t.addView(c.words(title, 15.5f, Palette.CHAMPAGNE, 600))
+        if (detail != null) t.addView(c.words(detail, 12.5f, Palette.MUTED, 500).apply {
+            setPadding(0, c.dp(4f).toInt(), c.dp(12f).toInt(), 0); setLineSpacing(0f, 1.2f)
+        })
+        r.addView(t, LinearLayout.LayoutParams(0, -2, 1f))
+        r.addView(c.words("↗", 16f, Palette.CHAMPAGNE, 500).apply { importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO })
+        r
+    }
+
+    /** Only an https address leaves Cielo, and a phone with no browser just stays put. */
+    private fun open(c: Context, url: String) {
+        runCatching {
+            val u = Uri.parse(url)
+            if (u.scheme != "https") return
+            c.startActivity(Intent(Intent.ACTION_VIEW, u).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }
     }
 

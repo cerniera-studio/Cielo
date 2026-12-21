@@ -2,20 +2,24 @@ package com.fergusonconsultancy.cielo
 
 import android.Manifest
 import android.app.Activity
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
-import android.location.Geocoder
+import android.graphics.Color
 import android.location.Location
 import android.location.LocationManager
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.os.CancellationSignal
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.provider.Settings
 import android.view.WindowInsets
 import android.widget.FrameLayout
-import java.io.File
-import java.util.Locale
 import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
 
 class MainActivity : Activity() {
 
@@ -36,15 +40,33 @@ class MainActivity : Activity() {
     private val feel by lazy { Feel(this) }
     /** The place a pull asked for: when its forecast lands, the answering note plays. */
     private var pulledFor: String? = null
+    /** True once the kept forecasts are read (off the main thread): until then nothing is fetched afresh. */
+    private var hydrated = false
+
+    /**
+     * Work for Cielo's worker thread, dropped once the screen is gone: a forecast landing after
+     * Cielo was closed must not reach a dead view or a shut executor.
+     */
+    private fun runIo(work: () -> Unit) {
+        if (isDestroyed || io.isShutdown) return
+        try { io.execute(work) } catch (_: RejectedExecutionException) {}
+    }
+
+    /** Back on the main thread, only while the screen is still there and not on its way out. */
+    private fun postUi(work: () -> Unit) {
+        main.post { if (!isDestroyed && !isFinishing) work() }
+    }
 
     override fun onCreate(saved: Bundle?) {
         super.onCreate(saved)
         com.cerniera.kit.Crash.install(this, "Cielo")
         if (com.cerniera.kit.Crash.show(this, "Cielo")) return
         window.setDecorFitsSystemWindows(false)
+        // Android 15 and later draw the bars clear by themselves (edge to edge); before that, the theme
+        // no longer says so (the attributes are deprecated), so the window is told here
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) clearBars()
         hinge = Hinge(this)
         places = Store.places(this)
-        places.forEach { p -> Weather.cached(this, p)?.let { forecasts[p.id] = it } }
 
         root = FrameLayout(this)
         sky = SkyView(this)
@@ -65,7 +87,7 @@ class MainActivity : Activity() {
         sky.places = places
         // Tests only, debug builds: --es showers "now=9;10-11:80,16-19:80" lays an invented showery day
         // over the real forecast (Schiarita)
-        val showers = if ((applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) intent?.getStringExtra("showers") else null
+        val showers = if (BuildConfig.DEBUG) intent?.getStringExtra("showers") else null
         if (showers == null) sky.forecastOf = { forecasts[it.id] }
         else {
             val made = HashMap<String, Pair<Forecast, Forecast>>()
@@ -80,21 +102,44 @@ class MainActivity : Activity() {
         sky.onPage = { with(Store) { page = it } }
         applySettings()
         sky.setPage(with(Store) { page })
-        if (forecasts.isNotEmpty()) { arrived = true; sky.arrive() }
         // Tests only, debug builds: --es open places opens the Places sheet (the header is drawn,
         // so inside a pop-up window it can't be tapped by position)
-        if ((applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0 &&
-            intent?.getStringExtra("open") == "places") root.post { showPlaces() }
+        if (BuildConfig.DEBUG && intent?.getStringExtra("open") == "places") root.post { showPlaces() }
         // Tests only, debug builds: --es landing "Title|Place|lat|lon|minutes" stands in for Partenza
-        intent?.getStringExtra("landing")?.let { Approdo.inject(this, it) }
+        if (BuildConfig.DEBUG) intent?.getStringExtra("landing")?.let { Approdo.inject(this, it) }
         // Tests only, debug builds: --es ieri -4 stands in a yesterday 4° warmer than today (none clears)
-        intent?.getStringExtra("ieri")?.let { Ieri.inject(this, it); sky.ieriShift = Ieri.shift(this); sky.refreshData() }
+        if (BuildConfig.DEBUG) intent?.getStringExtra("ieri")?.let { Ieri.inject(this, it); sky.ieriShift = Ieri.shift(this); sky.refreshData() }
         // Tests only, debug builds: --es aria "wind=45,dir=250,rain=3,cloud=80,vis=900,night=1" stands in
         // for the air, and --es freeze 380 holds the entrance at 380 ms so it can be photographed
-        if ((applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+        if (BuildConfig.DEBUG) {
             intent?.getStringExtra("aria")?.let { sky.ariaInject = Aria.parse(it) }
             Tween.freezeMs = intent?.getStringExtra("freeze")?.toFloatOrNull()
-            if (intent?.getStringExtra("aria") != null && forecasts.isNotEmpty()) sky.arrive()
+        }
+        hydrate()
+    }
+
+    @Suppress("DEPRECATION")
+    private fun clearBars() {
+        window.statusBarColor = Color.TRANSPARENT
+        window.navigationBarColor = Color.TRANSPARENT
+    }
+
+    /**
+     * The kept forecasts are read and parsed on the worker thread, so the first frame never waits on
+     * them; the page arrives the moment they land. Only then is anything stale fetched afresh.
+     */
+    private fun hydrate() {
+        val list = places.toList()
+        runIo {
+            val kept = list.mapNotNull { p -> runCatching { Weather.cached(this, p) }.getOrNull()?.let { p.id to it } }
+            postUi {
+                // A fresh fetch that landed first wins over the kept copy
+                kept.forEach { (id, f) -> if (id !in forecasts) forecasts[id] = f }
+                hydrated = true
+                push()
+                if (forecasts.isNotEmpty() && !arrived) { arrived = true; sky.arrive() }
+                refreshAll()
+            }
         }
     }
 
@@ -123,9 +168,9 @@ class MainActivity : Activity() {
         // The place that follows you waits for the fix, so it isn't fetched for where you were
         if (p.here && following && !force) return
         busy += p.id; push()
-        io.execute {
+        runIo {
             val f = runCatching { Weather.refresh(this, p) }.getOrNull()
-            main.post {
+            postUi {
                 busy -= p.id
                 if (f != null) { forecasts[p.id] = f; failed -= p.id } else failed += p.id
                 if (pulledFor == p.id) { pulledFor = null; if (f != null) with(Store) { feel.landed(pullSound) } }
@@ -146,9 +191,9 @@ class MainActivity : Activity() {
         if (!with(Store) { approdo }) { sky.approdo = null; sky.approdoPage = -1; sky.refreshData(); return }
         if (landing) return
         landing = true
-        io.execute {
+        runIo {
             val t = runCatching { Approdo.landing(this)?.let { Approdo.there(this, it) } }.getOrNull()
-            main.post {
+            postUi {
                 landing = false
                 val pageFor = places.indexOfFirst { it.here }.takeIf { it >= 0 } ?: 0
                 if (sky.approdo?.stamp != t?.stamp || sky.approdoPage != pageFor) {
@@ -160,6 +205,7 @@ class MainActivity : Activity() {
     }
 
     private fun refreshAll() {
+        if (!hydrated) return
         // The place on screen first, then the rest
         places.getOrNull(sky.page)?.let { refresh(it) }
         places.forEach { refresh(it) }
@@ -211,14 +257,20 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
-        super.onDestroy()
+        cancelFixes()
+        locating = null
+        main.removeCallbacksAndMessages(null)
+        io.shutdownNow()
         feel.release()
+        super.onDestroy()
     }
 
     override fun onPause() {
         super.onPause()
         hinge.stop()
         main.removeCallbacks(ticker)
+        // A fix still in flight is let go: Cielo isn't on screen to use it, and the radio can rest
+        cancelFixes()
     }
 
     // ---- the fold ----
@@ -240,7 +292,10 @@ class MainActivity : Activity() {
     private fun show(s: Sheet) {
         sheet?.close()
         sheet = s
-        s.onClosed = { if (sheet === s) sheet = null }
+        s.onClosed = {
+            if (sheet === s) sheet = null
+            if (locating === s) locating = null
+        }
         root.addView(s, FrameLayout.LayoutParams(-1, -1))
         s.post { s.place(wide, bottomInset); s.open() }
     }
@@ -250,7 +305,7 @@ class MainActivity : Activity() {
         ps = PlacesSheet(this,
             places = { places }, current = { sky.page },
             tempOf = { p -> forecasts[p.id]?.let { sky.units.t(it.temp) } },
-            search = { q, done -> io.execute { val r = runCatching { Weather.search(q) }.getOrNull(); main.post { done(r) } } },
+            search = { q, done -> runIo { val r = runCatching { Weather.search(q) }.getOrNull(); postUi { if (!ps.closing) done(r) } } },
             add = { p ->
                 val at = places.indexOfFirst { it.id == p.id }
                 if (at < 0) { places += p; Store.savePlaces(this, places) }
@@ -281,14 +336,12 @@ class MainActivity : Activity() {
         with(Store) { page = i }
     }
 
-    private fun showSettings() = show(SettingsSheet(this, "1.0." + versionCode(), { applySettings() },
+    private fun showSettings() = show(SettingsSheet(this, BuildConfig.VERSION_NAME + " · build " + BuildConfig.BUILD, { applySettings() },
         rain = { done ->
             // Scroscio's test asks for the place on screen
             val p = places.getOrNull(sky.page) ?: places.first()
-            io.execute { val k = Scroscio.check(this, p); main.post { done(k) } }
+            runIo { val k = Scroscio.check(this, p); postUi { done(k) } }
         }))
-
-    private fun versionCode() = runCatching { packageManager.getPackageInfo(packageName, 0).longVersionCode }.getOrDefault(0L)
 
     @Deprecated("Back closes a sheet first")
     override fun onBackPressed() {
@@ -313,19 +366,38 @@ class MainActivity : Activity() {
 
     override fun onRequestPermissionsResult(code: Int, perms: Array<out String>, results: IntArray) {
         super.onRequestPermissionsResult(code, perms, results)
-        val ps = locating ?: return
-        if (code == 7 && results.firstOrNull() == PackageManager.PERMISSION_GRANTED) locate(ps)
-        else ps.say("Location is off for Cielo. Search for the place instead, or allow location in the phone's settings.")
+        if (code != 7) return
+        val ps = locating?.takeIf { !it.closing } ?: return
+        when {
+            results.firstOrNull() == PackageManager.PERMISSION_GRANTED -> locate(ps)
+            // Refused with "Don't ask again" (or twice): Android won't show the question any more, so
+            // the only way back is the app's own page in the phone's settings
+            !shouldShowRequestPermissionRationale(Manifest.permission.ACCESS_COARSE_LOCATION) ->
+                ps.say("Location is off for Cielo. Search for the place instead, or allow location for Cielo in the phone's settings.",
+                    "Open app settings") { openAppSettings() }
+            else -> ps.say("Location is off for Cielo. Search for the place instead, or allow location in the phone's settings.")
+        }
+    }
+
+    private fun openAppSettings() {
+        runCatching {
+            startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
     }
 
     /** "Use my location" in Places: makes the place that follows you, or moves it here. */
     private fun locate(ps: PlacesSheet) {
         ps.say("Finding where you are")
+        // The place is still made if the sheet has closed meanwhile (that was the ask); only the sheet's
+        // own words and list are left alone once it is on its way out
+        fun live() = !ps.closing && !isDestroyed
         val ok = fix { loc ->
-            if (loc == null) { ps.say("Couldn't find where you are. Search for the place instead."); return@fix }
-            io.execute {
+            if (isDestroyed) return@fix
+            if (loc == null) { if (live()) ps.say("Couldn't find where you are. Search for the place instead."); return@fix }
+            runIo {
                 val name = nameOf(loc, null)
-                main.post {
+                postUi {
                     lastFix = System.currentTimeMillis()
                     val p = Place("here", name, "Your location", loc.latitude, loc.longitude, here = true)
                     val at = places.indexOfFirst { it.here }
@@ -333,7 +405,7 @@ class MainActivity : Activity() {
                     Store.savePlaces(this, places)
                     choose(places.indexOfFirst { it.here })
                     refresh(p, force = true)
-                    ps.say(""); ps.render()
+                    if (live()) { ps.say(""); ps.render() }
                 }
             }
         }
@@ -363,11 +435,11 @@ class MainActivity : Activity() {
             val d = FloatArray(1)
             Location.distanceBetween(old.lat, old.lon, loc.latitude, loc.longitude, d)
             val moved = d[0] > 3_000f
-            io.execute {
+            runIo {
                 val name = nameOf(loc, old.name.takeIf { !moved })
-                main.post {
+                postUi {
                     val at = places.indexOfFirst { it.here }
-                    if (at < 0) { finish(null, false); return@post }
+                    if (at < 0) { finish(null, false); return@postUi }
                     val p = if (moved) Place("here", name, "Your location", loc.latitude, loc.longitude, here = true)
                             else Place("here", name, "Your location", old.lat, old.lon, here = true)
                     if (moved || name != old.name) {
@@ -384,29 +456,65 @@ class MainActivity : Activity() {
         if (!ok) finish(null, false)
     }
 
-    /** One coarse fix, answered on the main thread, or null after 12 s. False if location is off. */
+    /** A fix in flight: its signal (to stop the radio) and its 12 s timeout. */
+    private class Fix(val signal: CancellationSignal) { var timeout: Runnable? = null }
+    private val fixes = mutableListOf<Fix>()
+
+    /**
+     * One coarse fix, answered on the main thread, or the last known place after 12 s (the request is
+     * then cancelled, not left running). False if location is off. [cancelFixes] stops it silently.
+     */
     @Suppress("MissingPermission")
     private fun fix(use: (Location?) -> Unit): Boolean {
         val lm = getSystemService(LocationManager::class.java)
         val provider = listOf(LocationManager.FUSED_PROVIDER, LocationManager.NETWORK_PROVIDER, LocationManager.GPS_PROVIDER)
             .firstOrNull { runCatching { lm.isProviderEnabled(it) }.getOrDefault(false) } ?: return false
+        val f = Fix(CancellationSignal())
+        fixes += f
         var done = false
-        fun once(loc: Location?) { if (!done) { done = true; use(loc) } }
-        runCatching { lm.getCurrentLocation(provider, null, mainExecutor) { once(it) } }
-            .onFailure { once(runCatching { lm.getLastKnownLocation(provider) }.getOrNull()) }
-        main.postDelayed({ if (!done) once(runCatching { lm.getLastKnownLocation(provider) }.getOrNull()) }, 12_000)
+        fun lastKnown() = runCatching { lm.getLastKnownLocation(provider) }.getOrNull()
+        fun once(loc: Location?) {
+            if (done || f !in fixes) return
+            done = true
+            fixes -= f
+            f.timeout?.let { main.removeCallbacks(it) }
+            if (!isDestroyed) use(loc)
+        }
+        runCatching { lm.getCurrentLocation(provider, f.signal, mainExecutor) { once(it) } }
+            .onFailure { once(lastKnown()) }
+        if (!done) {
+            val t = Runnable { f.signal.cancel(); once(lastKnown()) }
+            f.timeout = t
+            main.postDelayed(t, 12_000)
+        }
         return true
+    }
+
+    /**
+     * Stops every fix in flight without answering it (Cielo left the screen), and puts back what
+     * was waiting on one: the header's locating mark, and "Finding where you are" in Places.
+     */
+    private fun cancelFixes() {
+        if (fixes.isEmpty()) return
+        fixes.toList().forEach { f -> f.timeout?.let { main.removeCallbacks(it) }; runCatching { f.signal.cancel() } }
+        fixes.clear()
+        if (following) {
+            following = false
+            lastFix = 0L   // so coming back checks again at once
+            if (::sky.isInitialized) { sky.locating = false; sky.invalidate() }
+        }
+        locating?.takeIf { !it.closing }?.say("")
     }
 
     /**
      * The town or city, not the county: a coarse fix often lands between addresses, and the first
      * answer then names only the county ("West Yorkshire"), so the first few are read for a town.
-     * Network work: never on the main thread.
+     * Network work: never on the main thread (Geo waits at most 5 s).
      */
-    private fun nameOf(loc: Location, keep: String?): String = runCatching {
-        @Suppress("DEPRECATION")
-        val all = Geocoder(this, Locale.UK).getFromLocation(loc.latitude, loc.longitude, 5).orEmpty()
-        all.firstNotNullOfOrNull { it.locality } ?: all.firstNotNullOfOrNull { it.subLocality } ?: keep ?: all.firstNotNullOfOrNull { it.subAdminArea }
-    }.getOrNull() ?: keep ?: "Here"
+    private fun nameOf(loc: Location, keep: String?): String {
+        val all = Geo.at(this, loc.latitude, loc.longitude, 5)
+        return all.firstNotNullOfOrNull { it.locality } ?: all.firstNotNullOfOrNull { it.subLocality } ?: keep
+            ?: all.firstNotNullOfOrNull { it.subAdminArea } ?: "Here"
+    }
 
 }

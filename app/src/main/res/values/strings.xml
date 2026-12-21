@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Cielo</string>
+    <string name="more_from_cerniera_title">More from Cerniera</string>
+    <string name="more_from_cerniera_detail">Explore the rest of the foldable portfolio on Google Play.</string>
+    <string name="privacy_policy_title">Privacy policy</string>
+    <!-- Swaps to the permanent dev?id=… address once Play Console verification completes -->
+    <string name="url_play_developer" translatable="false">https://play.google.com/store/apps/developer?id=Ferguson+Consultancy+Designs</string>
+    <string name="url_privacy_policy" translatable="false">https://cerniera-studio.github.io/privacy/cielo.html</string>
+</resources>
