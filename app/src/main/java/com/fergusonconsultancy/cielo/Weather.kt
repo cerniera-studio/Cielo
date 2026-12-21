@@ -49,8 +49,13 @@ class Forecast(
 ) {
     val days get() = dDate.size
 
-    /** Minutes since midnight for a "yyyy-MM-ddTHH:mm" time. */
-    fun minutes(t: String) = if (t.length >= 16) t.substring(11, 13).toInt() * 60 + t.substring(14, 16).toInt() else -1
+    /** Minutes since midnight for a "yyyy-MM-ddTHH:mm" time; -1 for a short or malformed one, never a crash. */
+    fun minutes(t: String): Int {
+        if (t.length < 16) return -1
+        val h = t.substring(11, 13).toIntOrNull()?.takeIf { it in 0..23 } ?: return -1
+        val m = t.substring(14, 16).toIntOrNull()?.takeIf { it in 0..59 } ?: return -1
+        return h * 60 + m
+    }
 
     fun hourOf(i: Int) = hTime.getOrNull(i)?.substring(11, 16) ?: ""
 
@@ -79,7 +84,9 @@ class Forecast(
         val rise = minutes(dRise.getOrNull(0) ?: return 0.5f)
         val set = minutes(dSet.getOrNull(0) ?: return 0.5f)
         if (rise < 0 || set <= rise) return 0.5f
-        return (minutes(nowTime) - rise).toFloat() / (set - rise)
+        val now = minutes(nowTime)
+        if (rise < 0 || set <= rise || now < 0) return 0.5f
+        return (now - rise).toFloat() / (set - rise)
     }
 }
 

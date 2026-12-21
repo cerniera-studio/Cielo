@@ -1,7 +1,6 @@
 package com.fergusonconsultancy.cielo
 
 import android.content.Context
-import android.location.Geocoder
 import com.cerniera.kit.Landing
 import com.cerniera.kit.Partenza
 import org.json.JSONObject
@@ -42,12 +41,12 @@ object Approdo {
      * `--es landing "Title|Place|lat|lon|minutes from now"`, or `--es landing none` to clear it.
      */
     fun landing(c: Context): Landing? {
-        if (debuggable(c)) Store.prefs(c).getString(DEBUG, null)?.let { return injected(it) }
+        if (BuildConfig.DEBUG) Store.prefs(c).getString(DEBUG, null)?.let { return injected(it) }
         return Partenza.landing(c)
     }
 
     fun inject(c: Context, spec: String) {
-        if (!debuggable(c)) return
+        if (!BuildConfig.DEBUG) return
         Store.prefs(c).edit().apply {
             if (spec == "none") remove(DEBUG) else putString(DEBUG, spec.substringBeforeLast('|') + "|" + (System.currentTimeMillis() + (spec.substringAfterLast('|').toLongOrNull() ?: 120L) * 60_000L))
         }.apply()
@@ -58,7 +57,6 @@ object Approdo {
         Landing(p[0], p[4].toLong(), p[1], p[2].toDouble(), p[3].toDouble())
     }.getOrNull()?.takeIf { it.start > System.currentTimeMillis() }
 
-    private fun debuggable(c: Context) = (c.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
 
     /**
      * The weather at [l]'s place at its time: kept for half an hour, then asked again. Network
@@ -98,11 +96,7 @@ object Approdo {
      * county: "Greater Manchester" crowded the turned cover down to the temperature alone (10 Dec).
      */
     private fun placeName(c: Context, l: Landing): String {
-        val town = runCatching {
-            if (!Geocoder.isPresent()) null
-            else @Suppress("DEPRECATION") Geocoder(c, Locale.UK).getFromLocation(l.lat, l.lon, 1)?.firstOrNull()
-                ?.locality
-        }.getOrNull()
+        val town = Geo.at(c, l.lat, l.lon, 1).firstOrNull()?.locality
         return town?.takeIf { it.isNotBlank() } ?: shortPlace(l.where)
     }
 

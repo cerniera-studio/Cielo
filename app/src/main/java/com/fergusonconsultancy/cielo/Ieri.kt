@@ -87,13 +87,11 @@ object Ieri {
 
     /** `--es ieri -4` makes today 4° colder than yesterday all day; `--es ieri none` clears it. */
     fun inject(c: Context, spec: String) {
-        if (!debuggable(c)) return
+        if (!BuildConfig.DEBUG) return
         Store.prefs(c).edit().apply { if (spec == "none") remove(DEBUG) else spec.toDoubleOrNull()?.let { putFloat(DEBUG, it.toFloat()) } }.apply()
     }
 
     /** The stand-in gap (today minus yesterday), or null for the real yesterday. */
     fun shift(c: Context): Double? =
-        if (debuggable(c) && Store.prefs(c).contains(DEBUG)) Store.prefs(c).getFloat(DEBUG, 0f).toDouble() else null
-
-    private fun debuggable(c: Context) = (c.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
+        if (BuildConfig.DEBUG && Store.prefs(c).contains(DEBUG)) Store.prefs(c).getFloat(DEBUG, 0f).toDouble() else null
 }

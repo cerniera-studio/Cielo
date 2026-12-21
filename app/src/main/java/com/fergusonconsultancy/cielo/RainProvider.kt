@@ -12,6 +12,7 @@ import android.database.Cursor
 import android.database.MatrixCursor
 import android.net.Uri
 import java.util.concurrent.Executors
+import java.util.concurrent.Future
 
 /**
  * Cielo shares its next rain with the family (Fluido, 18 Nov 2026). Senso, in the Kit, reads
@@ -22,6 +23,10 @@ import java.util.concurrent.Executors
  * through [Unisono]). The forecast is the home place: "Your
  * location" when it is set, otherwise the first place. Settings → Share rain turns it off.
  * Read only; it never fetches (that is [RainJob]'s work), so a query is instant.
+ *
+ * Only Cerniera's own apps may read it ([allowed]); any other caller gets an empty cursor. Each
+ * Cerniera app has its own signing key, so a signature-level permission would lock the family out
+ * too (21 Dec 2026): the caller's package is checked instead, as Unisono and Partenza do.
  */
 class RainProvider : ContentProvider() {
 
@@ -33,8 +38,9 @@ class RainProvider : ContentProvider() {
     override fun query(uri: Uri, projection: Array<out String>?, selection: String?, args: Array<out String>?, sort: String?): Cursor {
         val out = MatrixCursor(COLUMNS)
         val c = context ?: return out
-        next(c, System.currentTimeMillis())?.let { (at, chance, mm) -> out.addRow(arrayOf<Any>(at, chance, mm)) }
         out.setNotificationUri(c.contentResolver, URI)
+        if (!allowed(callingPackage)) return out
+        next(c, System.currentTimeMillis())?.let { (at, chance, mm) -> out.addRow(arrayOf<Any>(at, chance, mm)) }
         return out
     }
 
@@ -49,6 +55,10 @@ class RainProvider : ContentProvider() {
         val COLUMNS = arrayOf("starts_at", "chance", "mm")
         /** A forecast older than this says nothing (better silent than wrong). */
         const val FRESH = 6 * 3_600_000L
+
+        /** The family's package names: Cielo itself and every Cerniera app that reads the rain through Senso. */
+        private val FAMILY = listOf("com.fergusonconsultancy.", "com.cerniera.")
+        fun allowed(caller: String?) = caller != null && FAMILY.any { caller.startsWith(it) }
 
         fun home(c: Context): Place = Store.places(c).let { ps -> ps.firstOrNull { it.here } ?: ps.first() }
 
@@ -70,17 +80,30 @@ class RainProvider : ContentProvider() {
  */
 class RainJob : JobService() {
     private val io = Executors.newSingleThreadExecutor()
+    /** The fetch in flight, so the phone can stop it when it ends the job (doze, network lost). */
+    @Volatile private var task: Future<*>? = null
 
     override fun onStartJob(p: JobParameters): Boolean {
         if (!with(Store) { shareRain }) return false
-        io.execute {
+        if (io.isShutdown) return false
+        task = io.submit {
             val ok = runCatching { Weather.refresh(this, RainProvider.home(this)) }.isSuccess
-            jobFinished(p, !ok)
+            if (!Thread.currentThread().isInterrupted) jobFinished(p, !ok)
         }
         return true
     }
 
-    override fun onStopJob(p: JobParameters) = true
+    /** The phone ended the job early: stop the fetch, and ask for it again later. */
+    override fun onStopJob(p: JobParameters): Boolean {
+        task?.cancel(true); task = null
+        return true
+    }
+
+    override fun onDestroy() {
+        task?.cancel(true); task = null
+        io.shutdownNow()
+        super.onDestroy()
+    }
 
     companion object {
         private const val ID = 4107

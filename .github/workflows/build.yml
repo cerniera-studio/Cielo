@@ -18,11 +18,9 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: "17"
+          java-version: "21"
 
       - uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: "8.11.1"
 
       - name: Check the signing secret
         if: github.event_name != 'pull_request'
@@ -40,14 +38,14 @@ jobs:
         shell: bash
         run: |
           set +e
-          gradle assembleDebug --no-daemon 2>&1 | tee build.log
+          ./gradlew assembleDebug --no-daemon 2>&1 | tee build.log
           status=${PIPESTATUS[0]}
           # Compiler and Gradle errors as annotations, readable without the full log
           grep -E "^e: |What went wrong|^> [^T]|Could not|rror:" build.log | grep -v "^> Task" | head -20 | while IFS= read -r line; do echo "::error::${line}"; done
           exit $status
 
       - name: Unit tests
-        run: gradle :app:testDebugUnitTest --no-daemon
+        run: ./gradlew :app:testDebugUnitTest --no-daemon
 
       - uses: actions/upload-artifact@v4
         with:
@@ -66,3 +64,62 @@ jobs:
           name: Cielo build ${{ github.run_number }}${{ github.ref != 'refs/heads/main' && format(' ({0})', github.ref_name) || '' }}
           prerelease: ${{ github.ref != 'refs/heads/main' }}
           files: Cielo.apk
+
+  # The Play build: unit tests, the release lint that blocks a Play upload, and the R8-shrunk .aab.
+  # Signed with the upload key from the repo's secrets when they are set; otherwise the bundle is
+  # built unsigned, so the checks still run on every push. The .aab is kept as a workflow artifact
+  # only, never published as a release, so Officina never mistakes it for a phone build.
+  release-bundle:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Unpack the upload key
+        env:
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$RELEASE_KEYSTORE_BASE64" ]; then
+            echo "::warning::RELEASE_KEYSTORE_BASE64 isn't set, so this .aab is unsigned and can't be uploaded to Play"
+            exit 0
+          fi
+          echo "$RELEASE_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/upload.jks"
+          echo "RELEASE_STORE_FILE=$RUNNER_TEMP/upload.jks" >> "$GITHUB_ENV"
+
+      - name: Tests, release lint and the Play bundle
+        env:
+          RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        shell: bash
+        run: |
+          set +e
+          ./gradlew :app:testDebugUnitTest :app:lintVitalRelease :app:bundleRelease --no-daemon 2>&1 | tee release.log
+          status=${PIPESTATUS[0]}
+          grep -E "^e: |What went wrong|^> [^T]|Could not|rror:" release.log | grep -v "^> Task" | head -20 | while IFS= read -r line; do echo "::error::${line}"; done
+          exit $status
+
+      - name: Forget the upload key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/upload.jks"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Cielo-play-bundle
+          path: app/build/outputs/bundle/release/*.aab
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Cielo-release-lint
+          path: app/build/reports/lint-results-release*
+          if-no-files-found: ignore

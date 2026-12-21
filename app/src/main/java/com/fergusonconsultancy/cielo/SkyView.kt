@@ -9,9 +9,11 @@ import android.graphics.Path
 import android.graphics.PorterDuff
 import android.graphics.PathMeasure
 import android.graphics.LinearGradient
+import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
 import com.cerniera.kit.moonAt
+import android.os.Bundle
 import android.os.SystemClock
 import android.text.TextPaint
 import android.view.HapticFeedbackConstants
@@ -19,6 +21,10 @@ import android.view.MotionEvent
 import android.view.VelocityTracker
 import android.view.View
 import android.view.ViewConfiguration
+import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityManager
+import android.view.accessibility.AccessibilityNodeInfo
+import android.view.accessibility.AccessibilityNodeProvider
 import android.widget.OverScroller
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -158,7 +164,8 @@ class SkyView(context: Context) : View(context) {
         return lays.getOrPut(key(i, p, f)) { fitted(f, p.id in failed, landsOn(i) && f != null, ieriOf(f) != null).also { if (i == page) record(it) } }.also { if (lays.size > 24) lays.clear() }
     }
 
-    private val debuggable = (context.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
+    /** Debug builds only (the launch test's files); a compile-time constant, so R8 drops it all from Play. */
+    private val debuggable = BuildConfig.DEBUG
 
     /** Debug builds only: where things are, in screen pixels at rest, for the launch test to touch. */
     private fun record(L: Lay) {
@@ -1716,11 +1723,17 @@ class SkyView(context: Context) : View(context) {
         postDelayed({ if (scrubHour < 0) { scrubX = -1f; invalidate() } }, 260)
     }
 
+    /**
+     * A drawn control's touch area: never shorter than 48 dp, grown evenly above and below so the
+     * drawing itself stays exactly where it is.
+     */
+    private fun hit(r: RectF): RectF = RectF(r).apply { val need = 48 * dp - height(); if (need > 0f) inset(0f, -need / 2f) }
+
     private fun tap(x: Float, y: Float, L: Lay, f: Forecast?) {
-        if (L.header.contains(x, y) && x < L.header.left + L.header.width() * 0.7f) { onPlaces(); return }
+        if (hit(L.header).contains(x, y) && x < L.header.left + L.header.width() * 0.7f) { onPlaces(); return }
         val footY = y - footShift(L, f)
-        if (L.placesBtn.contains(x, footY)) { onPlaces(); return }
-        if (L.settingsBtn.contains(x, footY)) { onSettings(); return }
+        if (hit(L.placesBtn).contains(x, footY)) { onPlaces(); return }
+        if (hit(L.settingsBtn).contains(x, footY)) { onSettings(); return }
         if (f == null) return
         // Only over the words themselves: side by side, a day of the week can sit level with them
         if (day != 0 && y < L.curve.top + 28 * dp && y > L.curve.top - 10 * dp && x > L.plot.right - 140 * dp && x < L.plot.right + 12 * dp) { chooseDay(0, f); return }
@@ -1750,12 +1763,172 @@ class SkyView(context: Context) : View(context) {
                 Approdo.lines(t.placeName, Approdo.dayWord(t.start, System.currentTimeMillis()), Approdo.clock(t.start), units.t(t.temp),
                     Weather.describe(t.code, t.isDay).first, t.rain).first() + ". "
             } ?: "") + (ieriOf(f)?.let { Ieri.lines(it, units.fahrenheit).first() + ". " } ?: "") + Weather.weekLine(f)
+        a11yChanged()
+    }
+
+    // ---- TalkBack: the drawn controls as real, separately focusable items ----
+    // The page is one drawn view, so TalkBack could only read the summary above. These virtual nodes
+    // give it the place (opens Places), Places, Settings and each day of the week, where they sit on
+    // the glass now, each with a double-tap that does what a tap does.
+
+    private val a11y by lazy { context.getSystemService(AccessibilityManager::class.java) }
+    private var a11yFocused = NONE_ID
+    private var a11yHovered = NONE_ID
+
+    private fun a11yIds(): List<Int> {
+        if (places.isEmpty()) return emptyList()
+        val f = forecastOf(places[page])
+        val L = layFor(page)
+        val days = if (f == null) 0 else min(L.rows.size, f.days)
+        return listOf(ID_HEADER, ID_PLACES, ID_SETTINGS) + (0 until days).map { ID_DAY + it }
+    }
+
+    /** Where a virtual item is now, in this view's coordinates (at rest: the pull is ignored). */
+    private fun a11yBounds(id: Int): RectF? {
+        if (places.isEmpty()) return null
+        val L = layFor(page); val f = forecastOf(places[page])
+        val r = when {
+            id == ID_HEADER -> RectF(L.header.left, L.header.top, L.header.left + L.header.width() * 0.7f, L.header.bottom)
+            id == ID_PLACES -> RectF(L.placesBtn).apply { offset(0f, footShift(L, f)) }
+            id == ID_SETTINGS -> RectF(L.settingsBtn).apply { offset(0f, footShift(L, f)) }
+            id >= ID_DAY -> L.rows.getOrNull(id - ID_DAY)?.let { RectF(it) } ?: return null
+            else -> return null
+        }
+        return hit(r).apply { offset(0f, -scroll) }
+    }
+
+    private fun a11yLabel(id: Int): String {
+        val p = places.getOrNull(page) ?: return ""
+        return when {
+            id == ID_HEADER -> "${p.name}. Places"
+            id == ID_PLACES -> "Places"
+            id == ID_SETTINGS -> "Settings"
+            else -> {
+                val f = forecastOf(p) ?: return ""
+                val d = id - ID_DAY
+                val name = Weather.dayName(f.dDate.getOrElse(d) { "" }, d, short = false)
+                val sky = Weather.describe(f.dCode.getOrElse(d) { f.code }).first
+                val hi = f.dMax.getOrNull(d)?.let { "high ${units.t(it)}" }
+                val lo = f.dMin.getOrNull(d)?.let { "low ${units.t(it)}" }
+                val rain = f.dRain.getOrNull(d)?.takeIf { it > 0 }?.let { "$it% chance of rain" }
+                listOfNotNull(name, sky, hi, lo, rain).joinToString(", ")
+            }
+        }
+    }
+
+    private fun a11yClick(id: Int): Boolean {
+        val f = places.getOrNull(page)?.let { forecastOf(it) }
+        when {
+            id == ID_HEADER || id == ID_PLACES -> onPlaces()
+            id == ID_SETTINGS -> onSettings()
+            id >= ID_DAY && f != null -> { val d = id - ID_DAY; chooseDay(if (d == day) 0 else d, f) }
+            else -> return false
+        }
+        a11yEvent(id, AccessibilityEvent.TYPE_VIEW_CLICKED)
+        return true
+    }
+
+    private fun a11yEvent(id: Int, type: Int) {
+        if (a11y?.isEnabled != true || parent == null) return
+        val e = AccessibilityEvent(type)
+        e.packageName = context.packageName
+        e.className = if (id >= ID_DAY) "android.widget.RadioButton" else "android.widget.Button"
+        e.text.add(a11yLabel(id))
+        e.setSource(this, id)
+        parent.requestSendAccessibilityEvent(this, e)
+    }
+
+    private fun a11yChanged() {
+        if (a11y?.isEnabled != true || parent == null) return
+        val e = AccessibilityEvent(AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED)
+        e.contentChangeTypes = AccessibilityEvent.CONTENT_CHANGE_TYPE_SUBTREE
+        e.setSource(this)
+        parent.requestSendAccessibilityEvent(this, e)
+    }
+
+    private val a11yProvider = object : AccessibilityNodeProvider() {
+        override fun createAccessibilityNodeInfo(id: Int): AccessibilityNodeInfo? {
+            if (id == HOST_VIEW_ID) {
+                val info = AccessibilityNodeInfo(this@SkyView)
+                onInitializeAccessibilityNodeInfo(info)
+                a11yIds().forEach { info.addChild(this@SkyView, it) }
+                return info
+            }
+            val b = a11yBounds(id) ?: return null
+            val info = AccessibilityNodeInfo(this@SkyView, id)
+            info.setParent(this@SkyView)
+            info.packageName = context.packageName
+            info.className = if (id >= ID_DAY) "android.widget.RadioButton" else "android.widget.Button"
+            info.contentDescription = a11yLabel(id)
+            val loc = IntArray(2).also { getLocationOnScreen(it) }
+            val screen = Rect(b.left.toInt() + loc[0], b.top.toInt() + loc[1], b.right.toInt() + loc[0], b.bottom.toInt() + loc[1])
+            info.setBoundsInScreen(screen)
+            info.isVisibleToUser = b.bottom > 0f && b.top < height
+            info.isEnabled = true
+            info.isClickable = true
+            if (id >= ID_DAY) {
+                info.isCheckable = true
+                info.isChecked = id - ID_DAY == day
+                info.stateDescription = if (id - ID_DAY == day) "Showing" else null
+            }
+            info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_CLICK)
+            if (a11yFocused == id) {
+                info.isAccessibilityFocused = true
+                info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_CLEAR_ACCESSIBILITY_FOCUS)
+            } else info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_ACCESSIBILITY_FOCUS)
+            return info
+        }
+
+        override fun performAction(id: Int, action: Int, args: Bundle?): Boolean {
+            if (id == HOST_VIEW_ID) return performAccessibilityAction(action, args)
+            return when (action) {
+                AccessibilityNodeInfo.ACTION_CLICK -> a11yClick(id)
+                AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS -> {
+                    if (a11yFocused == id) return false
+                    val was = a11yFocused
+                    a11yFocused = id
+                    if (was != NONE_ID) a11yEvent(was, AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUS_CLEARED)
+                    a11yEvent(id, AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUSED)
+                    true
+                }
+                AccessibilityNodeInfo.ACTION_CLEAR_ACCESSIBILITY_FOCUS -> {
+                    if (a11yFocused != id) return false
+                    a11yFocused = NONE_ID
+                    a11yEvent(id, AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUS_CLEARED)
+                    true
+                }
+                else -> false
+            }
+        }
+    }
+
+    override fun getAccessibilityNodeProvider(): AccessibilityNodeProvider = a11yProvider
+
+    /** Explore by touch: the item under the finger is announced as it moves. */
+    override fun dispatchHoverEvent(e: MotionEvent): Boolean {
+        if (a11y?.isTouchExplorationEnabled != true) return super.dispatchHoverEvent(e)
+        val at = when (e.actionMasked) {
+            MotionEvent.ACTION_HOVER_EXIT -> NONE_ID
+            else -> a11yIds().firstOrNull { a11yBounds(it)?.contains(e.x, e.y) == true } ?: NONE_ID
+        }
+        if (at != a11yHovered) {
+            if (a11yHovered != NONE_ID) a11yEvent(a11yHovered, AccessibilityEvent.TYPE_VIEW_HOVER_EXIT)
+            a11yHovered = at
+            if (at != NONE_ID) a11yEvent(at, AccessibilityEvent.TYPE_VIEW_HOVER_ENTER)
+        }
+        return at != NONE_ID || super.dispatchHoverEvent(e)
     }
 
     @Suppress("unused")
     private fun dist(a: Float, b: Float) = sqrt(a * a + b * b)
 
     companion object {
+        // Virtual ids for TalkBack's items; days follow on from ID_DAY
+        private const val NONE_ID = Int.MIN_VALUE
+        private const val ID_HEADER = 1
+        private const val ID_PLACES = 2
+        private const val ID_SETTINGS = 3
+        private const val ID_DAY = 100
         /** Approdo's line under the glance, in dp. */
         const val APPRODO_H = 22f
         /** Ieri's line under the glance, in dp. */
