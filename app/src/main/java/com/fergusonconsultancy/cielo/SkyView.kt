@@ -1465,7 +1465,18 @@ class SkyView(context: Context) : View(context) {
         ink.label.color = alpha(Palette.MUTED, ea * (0.25f + 0.75f * k))
         c.drawText(label, r.left + padX, r.top + 18 * dp + capHeight(ink.label), ink.label)
         ink.tile.color = alpha(Palette.IVORY, ea)
-        c.drawText(fit(value, ink.tile, r.width() - 2 * padX), r.left + padX, r.top + 52 * dp + capHeight(ink.tile), ink.tile)
+        // A narrow tile (two at the foot of the glance): where the figure and its unit don't fit at
+        // full size, the unit steps down to the small print on the same line, as a maker would set
+        // it ("4.3 mm" read "4.3..." on 21 Dec), so the figure is never cut
+        val vy = r.top + 52 * dp + capHeight(ink.tile); val vRoom = r.width() - 2 * padX
+        val sp = value.lastIndexOf(' ')
+        if (ink.tile.measureText(value) > vRoom && sp > 0) {
+            val num = value.substring(0, sp); val unit = value.substring(sp + 1)
+            val nw = ink.tile.measureText(num)
+            c.drawText(num, r.left + padX, vy, ink.tile)
+            ink.meta.color = alpha(Palette.MUTED, ea * (0.4f + 0.6f * k))
+            c.drawText(fit(unit, ink.meta, vRoom - nw - 4 * dp), r.left + padX + nw + 4 * dp, vy, ink.meta)
+        } else c.drawText(fit(value, ink.tile, vRoom), r.left + padX, vy, ink.tile)
         ink.meta.color = alpha(Palette.MUTED, ea * (0.4f + 0.6f * k))
         val room = r.width() - padX - 10 * dp
         val words = sub.firstOrNull { ink.meta.measureText(it) <= room } ?: fit(sub.last(), ink.meta, room)
