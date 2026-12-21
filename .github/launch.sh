@@ -88,15 +88,26 @@ adb shell settings put system accelerometer_rotation 0
 shape() {  # name WxH(portrait) dpi rotation(0 or 1)
   adb shell wm density $3; adb shell wm size $2
   adb shell settings put system user_rotation $4
-  adb shell am force-stop $PKG; adb shell run-as $PKG rm -f files/layout.json
+  adb shell am force-stop $PKG; adb shell run-as $PKG rm -f files/layout.json files/cuts.txt
   adb shell am start -W -n $PKG/.MainActivity >/dev/null; sleep 4
   # Wait for the forecast to be laid out (a fixed wait once read "only 0 days"), up to 15 s more
   for i in $(seq 1 15); do [ "$(rows)" -ge 7 ] && break; sleep 1; done
   sleep 1
-  shot "$1"; check "$1"
+  shot "$1"; check "$1"; uncut "$1"
+}
+# No word on a tile may be cut short (21 Dec 2026: "Wettest 16..." and "Hum...y..." reached the phone)
+uncut() {
+  c=$(adb shell run-as $PKG cat files/cuts.txt 2>/dev/null | tr -d '\r' | tr '\n' ' ')
+  [ -z "$c" ] && echo "::notice::$1: every word on the tiles whole" || echo "::error::$1: cut short on a tile: $c"
 }
 shape 19-cover-portrait 823x1920 320 0
 shape 20-cover-landscape 823x1920 320 1
+# The phone's own cover turned: its camera's cutout takes a strip on the left, narrowing the glance
+adb shell cmd overlay enable com.android.internal.display.cutout.emulation.hole >/dev/null 2>&1 \
+  && { shape 20b-cover-landscape-cutout 823x1920 320 1; adb shell cmd overlay disable com.android.internal.display.cutout.emulation.hole >/dev/null 2>&1; } \
+  || echo "::warning::no cutout emulation on this image"
+# Narrower still than the Fold (900dp): the two at the glance's foot must still read whole
+shape 20c-cover-landscape-narrow 823x1800 320 1
 shape 21-main-portrait 1503x1568 280 0
 shape 22-main-landscape 1503x1568 280 1
 shape 23-short-portrait 1080x1920 420 0
