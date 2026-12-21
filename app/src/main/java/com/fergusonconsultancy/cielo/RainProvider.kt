@@ -51,7 +51,7 @@ class RainProvider : ContentProvider() {
 
     companion object {
         const val AUTHORITY = "com.cerniera.cielo.rain"
-        val URI: Uri = Uri.parse("content://$AUTHORITY/next")
+        val URI: Uri by lazy { Uri.parse("content://$AUTHORITY/next") }
         val COLUMNS = arrayOf("starts_at", "chance", "mm")
         /** A forecast older than this says nothing (better silent than wrong). */
         const val FRESH = 6 * 3_600_000L
