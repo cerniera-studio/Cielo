@@ -439,7 +439,7 @@ class MainActivity : Activity() {
                 val name = nameOf(loc, old.name.takeIf { !moved })
                 postUi {
                     val at = places.indexOfFirst { it.here }
-                    if (at < 0) { finish(null, false); return@post }
+                    if (at < 0) { finish(null, false); return@postUi }
                     val p = if (moved) Place("here", name, "Your location", loc.latitude, loc.longitude, here = true)
                             else Place("here", name, "Your location", old.lat, old.lon, here = true)
                     if (moved || name != old.name) {
