@@ -133,7 +133,8 @@ pick() {  # row, shot name
   read L T R B <<< "$(lay_get "['rows'][$1]")"
   adb shell input tap $(( (L+R)/2 )) $(( (T+B)/2 )); sleep 2; shot $2
   got=$(adb shell run-as $PKG cat files/day.txt 2>/dev/null | tr -d '\r')
-  case "$got" in "$1 $3 "*WIND*SUN*FEELS*) ok=1;; *) ok=0;; esac   # Giorno: the day brings its own tiles
+  # Giorno: the day brings its own tiles; Rilievo orders them by what stands out, so any order
+  ok=0; case "$got" in "$1 $3 "*) case "$got" in *WIND*) case "$got" in *SUN*) case "$got" in *FEELS*) ok=1;; esac;; esac;; esac;; esac
   [ $ok = 1 ] && echo "::notice::$2: day and diary line as they should be ($got)" || echo "::error::$2: expected '$1 $3' with wind, sun and feels like, got '$got'"
 }
 shape 32-day-main-today 1503x1568 280 0
@@ -146,7 +147,17 @@ for i in 1 2 3; do adb shell input swipe 1400 700 1400 150 300; sleep 0.5; done;
 shot 37-cover-landscape-foot
 python3 - "$(lay)" <<'PY'
 import sys,json
-d=json.loads(sys.argv[1]); t=d["tiles"]; l=d["header"][0]; r=d["rows"][0][2]
+d=json.loads(sys.argv[1]); l=d["header"][0]; r=d["rows"][0][2]; dp=d["density"]
+# Rilievo: the day's two most relevant tiles stand at the foot of the glance, level with Sunday
+foot=d["rows"][-1][3]
+held=[x for x in d["tiles"] if x[3]<=foot+2]; t=[x for x in d["tiles"] if x[3]>foot+2]
+hb=[]
+if len(held)!=2: hb.append(f"{len(held)} tiles at the foot of the glance, not 2")
+else:
+  if any(abs(x[3]-(foot-6*dp))>2 for x in held): hb.append(f"not level with the week's foot ({[x[3] for x in held]} vs {foot-6*dp:.0f})")
+  if abs(min(x[0] for x in held)-l)>2 or abs(max(x[2] for x in held)-d["header"][2])>2: hb.append("not the glance's width")
+  if held[0][1] < d["verdict"][3]: hb.append("over the glance's own line")
+print("::error::turned cover: "+"; ".join(hb) if hb else f"::notice::turned cover: two tiles at the foot of the glance, {held}")
 rows={}
 for x in t: rows.setdefault(x[1],[]).append(x)
 bad=[y for y,x in rows.items() if abs(min(a[0] for a in x)-l)>2 or abs(max(a[2] for a in x)-r)>2]

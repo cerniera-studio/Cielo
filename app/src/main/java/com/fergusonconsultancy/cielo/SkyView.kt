@@ -85,7 +85,9 @@ class SkyView(context: Context) : View(context) {
      * page must hold still as days are chosen): each day's tiles are shared out to fill it. At 0 a
      * day takes the rows it needs and the foot follows.
      */
-    private class Grid(val l: Float, val r: Float, val top: Float, val tileH: Float, val across: Int, val rows: Int)
+    private class Grid(val l: Float, val r: Float, val top: Float, val tileH: Float, val across: Int, val rows: Int,
+        /** Places at the foot of the glance that take the day's first tiles (the turned cover). */
+        val held: List<RectF> = emptyList())
 
     private class Lay(
         val wide: Boolean, val crease: Float,
@@ -182,11 +184,13 @@ class SkyView(context: Context) : View(context) {
     /** Today's lead (rain, light or plain), read when the forecast arrives. */
     private fun leadOf(f: Forecast?): Today.Lead = if (f == null || !arrangeOn) Today.Lead.PLAIN else Today.lead(f)
 
-    private fun tilesFor(f: Forecast?, d: Int = 0): List<Tile> = if (f == null) emptyList() else Giorno.tiles(f, d, leadOf(f))
+    /** The day's tiles, most relevant first (Rilievo) while Fluido arranges; as they always were with it off. */
+    private fun tilesFor(f: Forecast?, d: Int = 0): List<Tile> =
+        if (f == null) emptyList() else if (arrangeOn) Giorno.ranked(f, d, leadOf(f)) else Giorno.tiles(f, d, Today.Lead.PLAIN)
 
     /** The most rows any day of the week needs at [across] to a row. */
-    private fun mostRows(f: Forecast?, across: Int): Int =
-        if (f == null) 0 else (0 until min(7, f.days)).maxOfOrNull { (tilesFor(f, it).size + across - 1) / across } ?: 0
+    private fun mostRows(f: Forecast?, across: Int, held: Int = 0): Int =
+        if (f == null) 0 else (0 until min(7, f.days)).maxOfOrNull { ((tilesFor(f, it).size - held).coerceAtLeast(0) + across - 1) / across } ?: 0
 
     /** Day [d]'s tiles, in the same place as today's. */
     private fun tilesOn(L: Lay, f: Forecast, d: Int): List<Pair<Tile, RectF>> {
@@ -350,16 +354,19 @@ class SkyView(context: Context) : View(context) {
      * Tiles under the grid's top (which leaves room for the heading), shared out so every row fills
      * the width: five over two rows sit three then two, never three, two and a hole.
      */
-    private fun placeTiles(kinds: List<Tile>, g: Grid): List<Pair<Tile, RectF>> {
-        if (kinds.isEmpty()) return emptyList()
+    private fun placeTiles(all: List<Tile>, g: Grid): List<Pair<Tile, RectF>> {
+        if (all.isEmpty()) return emptyList()
+        val first = all.take(g.held.size).mapIndexed { i, t -> t to RectF(g.held[i]) }
+        val kinds = all.drop(g.held.size)
+        if (kinds.isEmpty()) return first
         val gap = 10 * dp
         val rows = max((kinds.size + g.across - 1) / g.across, min(g.rows, kinds.size))
-        val out = ArrayList<Pair<Tile, RectF>>(kinds.size)
+        val out = ArrayList<Pair<Tile, RectF>>(all.size).apply { addAll(first) }
         var y = g.top + 22 * dp
         for (row in 0 until rows) {
             val count = kinds.size / rows + if (row < kinds.size % rows) 1 else 0
             val tw = (g.r - g.l - gap * (count - 1)) / count
-            for (i in 0 until count) { val l = g.l + i * (tw + gap); out += kinds[out.size] to RectF(l, y, l + tw, y + g.tileH) }
+            for (i in 0 until count) { val l = g.l + i * (tw + gap); out += kinds[out.size - first.size] to RectF(l, y, l + tw, y + g.tileH) }
             y += g.tileH + gap
         }
         return out
@@ -378,16 +385,7 @@ class SkyView(context: Context) : View(context) {
         val top = topInset + 8 * dp
         val bottom = hh - bottomInset - 10 * dp
 
-        // The glance: name, figure, verdict; the figure gives way if the glass is very short
-        val vLines = if (f == null) wrap(statusLine(null, failedNow), ink.statement, aW, 3) else wrap(Weather.verdict(f), ink.statement, aW, 2)
-        val vH = vLines.size * ink.statement.textSize * 1.22f + 10 * dp + ink.meta.textSize * 1.3f + iH + aH
         val header = RectF(aL, top, aR, top + 40 * dp)
-        val capFull = capHeight(ink.figure)
-        val roomHero = bottom - header.bottom - 6 * dp - vH - 10 * dp
-        val fig = (150 * dp * ((roomHero - 22 * dp) / capFull)).coerceIn(80 * dp, 150 * dp)
-        val heroH = max(capFull * fig / (150 * dp) + 22 * dp, 96 * dp)
-        val hero = RectF(aL, header.bottom + 6 * dp, aR, header.bottom + 6 * dp + heroH)
-        val verdict = RectF(aL, hero.bottom + 4 * dp, aR, hero.bottom + 4 * dp + vH)
 
         // The day, the full height of the middle column
         val curveTop = labelTop(header)
@@ -400,15 +398,37 @@ class SkyView(context: Context) : View(context) {
         val week = RectF(bL, curveTop, bR, curveTop + 20 * dp + weekLines.size * ink.body.textSize * 1.3f + 4 * dp)
         val rowH = if (n == 0) 52 * dp else ((bottom - week.bottom) / n).coerceIn(34 * dp, 52 * dp)
         val rows = (0 until n).map { RectF(bL, week.bottom + it * rowH, bR, week.bottom + (it + 1) * rowH) }
+
+        // The glance: name, figure, verdict; the figure gives way if the glass is very short.
+        // Rilievo (21 Dec 2026, the foot of the glance stood empty): under the verdict, level with the
+        // foot of the week, the day's two most relevant tiles, headed like the rest. They come only
+        // where the figure can still stand at 96dp or more; on a glass too short for both, the figure
+        // keeps its room and every tile stays below the fold.
+        val vLines = if (f == null) wrap(statusLine(null, failedNow), ink.statement, aW, 3) else wrap(Weather.verdict(f), ink.statement, aW, 2)
+        val vH = vLines.size * ink.statement.textSize * 1.22f + 10 * dp + ink.meta.textSize * 1.3f + iH + aH
+        val capFull = capHeight(ink.figure)
+        val heldH = 112 * dp
+        val heldBottom = if (n > 0) rows.last().bottom - 6 * dp else bottom
+        val glanceEnd = heldBottom - heldH - 22 * dp - 12 * dp           // its heading, then a breath above it
+        val holds = kinds.isNotEmpty() && glanceEnd - header.bottom - 6 * dp - 4 * dp - vH >= 96 * dp
+        val roomHero = (if (holds) glanceEnd else bottom) - header.bottom - 6 * dp - 4 * dp - vH
+        val fig = (150 * dp * ((roomHero - 22 * dp) / capFull)).coerceIn(80 * dp, 150 * dp)
+        val heroH = max(min(capFull * fig / (150 * dp) + 22 * dp, roomHero), 96 * dp)
+        val hero = RectF(aL, header.bottom + 6 * dp, aR, header.bottom + 6 * dp + heroH)
+        val verdict = RectF(aL, hero.bottom + 4 * dp, aR, hero.bottom + 4 * dp + vH)
+        val held = if (!holds) emptyList() else {
+            val tw = (aW - 10 * dp) / 2
+            listOf(RectF(aL, heldBottom - heldH, aL + tw, heldBottom), RectF(aL + tw + 10 * dp, heldBottom - heldH, aR, heldBottom))
+        }
         val ends = max(week.bottom + n * rowH, max(curve.bottom, verdict.bottom))
         var yb = clearOfFold(ends + if (n > 0) 26 * dp else 0f, kinds, 112 * dp)
 
         // Below the fold, across the whole glass: the tiles, then Places, Settings and the credit on one line
         // (five, the usual count, or six to a row; each at least 112dp wide)
         val most = ((right - left + 10 * dp) / (122 * dp)).toInt().coerceAtLeast(1)
-        val grid = Grid(left, right, yb, 112 * dp, most, mostRows(f, most))
+        val grid = Grid(left, right, yb, 112 * dp, most, mostRows(f, most, held.size), held)
         val tiles = placeTiles(kinds, grid)
-        if (tiles.isNotEmpty()) yb = tiles.last().second.bottom + 18 * dp
+        if (tiles.size > held.size) yb = tiles.last().second.bottom + 18 * dp
         val foot = RectF(left, yb, right, yb + 56 * dp)
         val placesBtn = RectF(left - 8 * dp, foot.top, left + 90 * dp, foot.top + 44 * dp)
         val settingsBtn = RectF(placesBtn.right, foot.top, placesBtn.right + 110 * dp, foot.top + 44 * dp)
@@ -835,6 +855,17 @@ class SkyView(context: Context) : View(context) {
             ink.label.color = alpha(Palette.MUTED, ha * come)
             c.drawText(Giorno.heading(f, day), first.left, hy, ink.label)
             c.restoreToCount(save0)
+            // With two held at the foot of the glance, the rest below the fold carry the heading too
+            val held = L.grid?.held?.size ?: 0
+            L.tiles.getOrNull(held)?.second?.takeIf { held > 0 }?.let { s0 ->
+                val sv = c.save()
+                c.translate(baseX + ex0 + lag(0.85f, prog), ey0 + yOf(s0.top))
+                val sy = s0.top - 22 * dp + capHeight(ink.label)
+                if (gone > 0f) { ink.label.color = alpha(Palette.MUTED, ha * gone); c.drawText(Giorno.heading(f, fromDay), s0.left, sy, ink.label) }
+                ink.label.color = alpha(Palette.MUTED, ha * come)
+                c.drawText(Giorno.heading(f, day), s0.left, sy, ink.label)
+                c.restoreToCount(sv)
+            }
             for (n in 0 until max(to.size, from?.size ?: 0)) {
                 val b = to.getOrNull(n); val a = from?.getOrNull(n)
                 val rb = b?.second ?: a!!.second; val ra = a?.second ?: rb
