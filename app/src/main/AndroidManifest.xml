@@ -14,8 +14,8 @@
     <!-- Unisono: Fold Widgets is told when the home forecast moves -->
     <queries>
         <package android:name="com.fergusonconsultancy.foldwidgets" />
-        <!-- Approdo: the next event's place, from Partenza (also declared by the Kit) -->
-        <provider android:authorities="com.cerniera.partenza" />
+        <!-- Approdo reads Partenza (com.cerniera.partenza): that <provider> query comes from the Kit's
+             manifest and merges in here. A second copy in this file breaks the manifest merger. -->
     </queries>
 
     <application
