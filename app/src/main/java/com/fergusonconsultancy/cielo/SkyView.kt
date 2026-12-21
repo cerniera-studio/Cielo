@@ -412,7 +412,7 @@ class SkyView(context: Context) : View(context) {
         val heldH = 112 * dp
         val heldBottom = if (n > 0) rows.last().bottom - 6 * dp else bottom
         val glanceEnd = heldBottom - heldH - 22 * dp - 12 * dp           // its heading, then a breath above it
-        val holds = kinds.isNotEmpty() && glanceEnd - header.bottom - 6 * dp - 4 * dp - vH >= 96 * dp
+        val holds = kinds.isNotEmpty() && (aW - 10 * dp) / 2 >= 100 * dp && glanceEnd - header.bottom - 6 * dp - 4 * dp - vH >= 96 * dp
         val roomHero = (if (holds) glanceEnd else bottom) - header.bottom - 6 * dp - 4 * dp - vH
         val fig = (150 * dp * ((roomHero - 22 * dp) / capFull)).coerceIn(80 * dp, 150 * dp)
         val heroH = max(min(capFull * fig / (150 * dp) + 22 * dp, roomHero), 96 * dp)

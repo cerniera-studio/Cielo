@@ -102,12 +102,11 @@ uncut() {
 }
 shape 19-cover-portrait 823x1920 320 0
 shape 20-cover-landscape 823x1920 320 1
-# The phone's own cover turned: its camera's cutout takes a strip on the left, narrowing the glance
-adb shell cmd overlay enable com.android.internal.display.cutout.emulation.hole >/dev/null 2>&1 \
-  && { shape 20b-cover-landscape-cutout 823x1920 320 1; adb shell cmd overlay disable com.android.internal.display.cutout.emulation.hole >/dev/null 2>&1; } \
-  || echo "::warning::no cutout emulation on this image"
-# Narrower still than the Fold (900dp): the two at the glance's foot must still read whole
-shape 20c-cover-landscape-narrow 823x1800 320 1
+# The phone's own cover turned: its camera cutout and edges leave about 919dp of usable width
+# (measured from his photo of Build APK 86, 21 Dec), where the pair once read "Wettest 16..."
+shape 20b-cover-landscape-phone 823x1838 320 1
+# Narrower still (850dp): the pair must read whole, or give way to the figure and go below the fold
+shape 20c-cover-landscape-narrow 823x1700 320 1
 shape 21-main-portrait 1503x1568 280 0
 shape 22-main-landscape 1503x1568 280 1
 shape 23-short-portrait 1080x1920 420 0
