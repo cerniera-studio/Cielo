@@ -1,0 +1,12 @@
+::notice::probe cover cielo: 0 frames in 15 s at rest; asked 0, laid 0, drew 0, bars 0
+::notice::probe cover esordio: 0 frames in 15 s at rest; asked 0, laid 0, drew 0, bars 0
+::notice::probe cover cielo: 0 frames in 15 s at rest; asked 0, laid 0, drew 0, bars 0
+::notice::probe cover esordio: 0 frames in 15 s at rest; asked 0, laid 0, drew 0, bars 0
+::notice::probe main cielo: 13 frames in 15 s at rest; asked 0, laid 0, drew 0, bars 0
+::notice::probe main esordio: 0 frames in 15 s at rest; asked 0, laid 0, drew 0, bars 0
+::notice::probe main cielo: 0 frames in 15 s at rest; asked 0, laid 0, drew 0, bars 0
+::notice::probe main esordio: 0 frames in 15 s at rest; asked 0, laid 0, drew 0, bars 0
+::notice::probe turned cielo: 0 frames in 15 s at rest; asked 0, laid 0, drew 0, bars 0
+::notice::probe turned esordio: 0 frames in 15 s at rest; asked 0, laid 0, drew 0, bars 0
+::notice::probe turned cielo: 0 frames in 15 s at rest; asked 0, laid 0, drew 0, bars 0
+::notice::probe turned esordio: 0 frames in 15 s at rest; asked 0, laid 0, drew 0, bars 0
