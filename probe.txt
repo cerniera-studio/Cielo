@@ -1,0 +1,22 @@
+::notice::probe cover cielo: 0 frames in 15 s at rest; asked 0, laid 0, drew 0, bars 0
+::notice::probe cover esordio: 0 frames in 15 s at rest; asked 0, laid 0, drew 0, bars 0
+::notice::probe cover cielo: 0 frames in 15 s at rest; asked 0, laid 0, drew 0, bars 0
+::notice::probe cover esordio: 0 frames in 15 s at rest; asked 0, laid 0, drew 0, bars 0
+::notice::probe main cielo: 132 frames in 15 s at rest; asked 0, laid 0, drew 0, bars 5
+::notice::probe main esordio: 136 frames in 15 s at rest; asked 134, laid 131, drew 140, bars 3
+    128 android.view.View.requestLayout<android.widget.ScrollView.requestLayout<android.view.View.requestLayout<android.view.View.requestLayout<android.view.View.requestLayout<android.view.View.requestLayout<android.widget.TextView.onConfigurationChanged<android.view.View.dispatchConfigurationChanged<android.view.ViewGroup.dispatchConfigurationChanged
+      3 com.fergusonconsultancy.cielo.EsordioView.arrange<com.fergusonconsultancy.cielo.EsordioView.place<com.fergusonconsultancy.cielo.MainActivity.onCreate$lambda$3<com.fergusonconsultancy.cielo.MainActivity.$r8$lambda$MgzpsyoEhT-PONrmtmON98eVZ1s<com.fergusonconsultancy.cielo.MainActivity$$ExternalSyntheticLambda16.onApplyWindowInsets<android.view.View.dispatchApplyWindowInsets<android.view.ViewGroup.dispatchApplyWindowInsets<android.view.ViewGroup.newDispatchApplyWindowInsets<android.view.ViewGroup.dispatchApplyWindowInsets
+      2 android.view.View.requestLayout<android.widget.ScrollView.requestLayout<android.view.View.requestLayout<android.view.View.internalSetPadding<android.view.ViewGroup.internalSetPadding<android.view.View.setPadding<com.fergusonconsultancy.cielo.EsordioView.arrange<com.fergusonconsultancy.cielo.EsordioView.place<com.fergusonconsultancy.cielo.MainActivity.onCreate$lambda$3
+    140 born false working false
+::notice::probe main cielo: 94 frames in 15 s at rest; asked 0, laid 0, drew 0, bars 0
+::notice::probe main esordio: 78 frames in 15 s at rest; asked 79, laid 79, drew 79, bars 0
+     79 android.view.View.requestLayout<android.widget.ScrollView.requestLayout<android.view.View.requestLayout<android.view.View.requestLayout<android.view.View.requestLayout<android.view.View.requestLayout<android.widget.TextView.onConfigurationChanged<android.view.View.dispatchConfigurationChanged<android.view.ViewGroup.dispatchConfigurationChanged
+     79 born false working false
+::notice::probe turned cielo: 58 frames in 15 s at rest; asked 0, laid 0, drew 0, bars 0
+::notice::probe turned esordio: 47 frames in 15 s at rest; asked 47, laid 47, drew 47, bars 0
+     47 android.view.View.requestLayout<android.widget.ScrollView.requestLayout<android.view.View.requestLayout<android.view.View.requestLayout<android.view.View.requestLayout<android.view.View.requestLayout<android.widget.TextView.onConfigurationChanged<android.view.View.dispatchConfigurationChanged<android.view.ViewGroup.dispatchConfigurationChanged
+     47 born false working false
+::notice::probe turned cielo: 45 frames in 15 s at rest; asked 0, laid 0, drew 0, bars 2
+::notice::probe turned esordio: 38 frames in 15 s at rest; asked 38, laid 38, drew 38, bars 0
+     38 android.view.View.requestLayout<android.widget.ScrollView.requestLayout<android.view.View.requestLayout<android.view.View.requestLayout<android.view.View.requestLayout<android.view.View.requestLayout<android.widget.TextView.onConfigurationChanged<android.view.View.dispatchConfigurationChanged<android.view.ViewGroup.dispatchConfigurationChanged
+     38 born false working false
