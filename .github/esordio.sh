@@ -70,7 +70,7 @@ for spec in "cover-portrait 823x1920 320 0" "cover-landscape 823x1838 320 1" "ma
   set -- $spec
   adb shell wm density $3; adb shell wm size $2; adb shell settings put system user_rotation $4; sleep 3
   fresh; sleep 4; shot $1; check $1 rest
-  adb logcat -d -s Esordio:D | grep bars | tail -8 | sed "s/^/$1 /" >> $out; adb logcat -c
+  adb logcat -d -s Esordio:D | grep bars | tail -8 | sed "s/^/$1 /" >> $out
   tap_field; sleep 3; adb shell input text Lisbon </dev/null; found; sleep 1
   shot $1-typing; check $1 typing
   n=$(get results); [ "${n:-0}" -gt 0 ] && note "$1: $n towns found" || echo "::warning::esordio $1: no towns came back (network?)" | tee -a $out
