@@ -126,7 +126,7 @@ object Weather {
         // Senso (in the Kit) watches the rain Cielo shares; tell it the forecast moved
         runCatching { c.contentResolver.notifyChange(RainProvider.URI, null) }
         // Unisono: Fold Widgets' weather is this same forecast when this is the home place
-        if (p.id == RainProvider.home(c).id) Unisono.tell(c)
+        if (p.id == RainProvider.home(c)?.id) Unisono.tell(c)
         return f
     }
 
@@ -283,28 +283,48 @@ object Store {
 
     val LEEDS = Place(Place.id(53.7997, -1.5492), "Leeds", "England, United Kingdom", 53.7997, -1.5492)
 
+    /**
+     * Esordio: run before anything else reads the store (a provider's onCreate comes first in any
+     * process). A phone that already had Cielo keeps Leeds, °C and mph, which used to be assumed and
+     * never written; a new phone starts with no place, and its region's units.
+     */
+    fun settle(c: Context) {
+        val p = prefs(c)
+        val kept = p.all.keys
+        if (Esordio.MARK in kept) return
+        val owed = Esordio.owed(kept)
+        p.edit().apply {
+            if ("places" in owed) putString("places", JSONArray().put(LEEDS.json()).toString())
+            if ("fahrenheit" in owed) putBoolean("fahrenheit", false)
+            if ("wind" in owed) putString("wind", "mph")
+            putBoolean(Esordio.MARK, true)
+        }.apply()
+    }
+
+    /** The saved places; none on a phone new to Cielo, which is what brings up Esordio. */
     fun places(c: Context): MutableList<Place> {
-        val raw = prefs(c).getString("places", null) ?: return mutableListOf(LEEDS)
+        val raw = prefs(c).getString("places", null) ?: return mutableListOf()
         return runCatching {
             val a = JSONArray(raw); (0 until a.length()).map { Place.of(a.getJSONObject(it)) }.toMutableList()
-        }.getOrNull()?.takeIf { it.isNotEmpty() } ?: mutableListOf(LEEDS)
+        }.getOrNull() ?: mutableListOf()
     }
 
     fun savePlaces(c: Context, list: List<Place>) {
-        val before = places(c).let { ps -> ps.firstOrNull { it.here } ?: ps.first() }
+        val before = places(c).let { ps -> ps.firstOrNull { it.here } ?: ps.firstOrNull() }
         prefs(c).edit().putString("places", JSONArray().apply { list.forEach { put(it.json()) } }.toString()).apply()
         // Unisono: the home place moved (a new first place, or "Your location" found somewhere else)
         val after = list.firstOrNull { it.here } ?: list.firstOrNull()
-        if (after != null && (after.id != before.id || after.lat != before.lat || after.lon != before.lon || after.name != before.name)) Unisono.tell(c)
+        if (after != null && (before == null || after.id != before.id || after.lat != before.lat || after.lon != before.lon || after.name != before.name)) Unisono.tell(c)
     }
 
+    /** Until chosen in Settings, whatever the phone's region uses (Esordio). */
     var Context.fahrenheit: Boolean
-        get() = prefs(this).getBoolean("fahrenheit", false)
+        get() = prefs(this).run { if (contains("fahrenheit")) getBoolean("fahrenheit", false) else Esordio.fahrenheit(Esordio.phone()) }
         set(v) = prefs(this).edit().putBoolean("fahrenheit", v).apply()
 
-    /** "mph", "kmh" or "ms". The UK default is mph. */
+    /** "mph", "kmh" or "ms". Until chosen in Settings, whatever the phone's region uses (Esordio). */
     var Context.windUnit: String
-        get() = prefs(this).getString("wind", "mph")!!
+        get() = prefs(this).getString("wind", null) ?: Esordio.wind(Esordio.phone())
         set(v) = prefs(this).edit().putString("wind", v).apply()
 
     var Context.concentrato: Boolean

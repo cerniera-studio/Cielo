@@ -23,6 +23,11 @@ Android app under Bellezza Necessaria. Ferguson Consultancy Designs.
   least two hours, within the glance's twelve; "Mostly dry" when an hour is near the limit. Part of
   Arrange by today; dry, steadily wet and one-spell days are unchanged.
 
+- **Esordio** (22 Dec 2026): the first time Cielo opens on a phone with no places, it asks where to
+  look, "Where I am" or a search, over an empty sky: the day's line with no day on it, and an open
+  ring at now where the sun will seat. °C or °F, and mph or km/h, come from the phone's region until
+  chosen in Settings. A phone that already had Cielo keeps its places and units.
+
 ## The light
 
 The screen has one light, and the sky sets every property of it: it sits where the sun is between

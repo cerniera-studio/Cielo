@@ -14,6 +14,17 @@ adb shell am start -W -a android.settings.SETTINGS >/dev/null 2>&1; sleep 8
 echo "control (Settings) survived: $(adb get-state 2>&1)"
 adb shell input keyevent KEYCODE_HOME; sleep 2
 adb install -r "$APK"
+# Everything below walks Cielo as Mechack has it: at home in Leeds, °C and mph. A new install has no
+# place and asks for one (that is esordio.sh's test), so Leeds is written in the way Places saves it.
+adb shell am force-stop $PKG; adb shell run-as $PKG mkdir -p shared_prefs
+adb exec-in run-as $PKG sh -c "cat > shared_prefs/cielo.xml" <<'XML'
+<?xml version='1.0' encoding='utf-8' standalone='yes' ?>
+<map>
+    <string name="places">[{&quot;id&quot;:&quot;53.800,-1.549&quot;,&quot;name&quot;:&quot;Leeds&quot;,&quot;detail&quot;:&quot;England, United Kingdom&quot;,&quot;lat&quot;:53.7997,&quot;lon&quot;:-1.5492,&quot;here&quot;:false}]</string>
+    <boolean name="fahrenheit" value="false" />
+    <string name="wind">mph</string>
+</map>
+XML
 adb logcat -c
 mkdir -p shots
 # A live log, kept even if the emulator dies, so the last seconds can be read

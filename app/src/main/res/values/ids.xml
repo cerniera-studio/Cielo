@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- A fixed id, so what was typed on Esordio survives the screen being rebuilt -->
+    <item name="esordio_field" type="id" />
+</resources>

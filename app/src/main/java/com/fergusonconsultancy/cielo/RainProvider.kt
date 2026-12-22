@@ -31,7 +31,7 @@ import java.util.concurrent.Future
 class RainProvider : ContentProvider() {
 
     override fun onCreate(): Boolean {
-        context?.let { RainJob.schedule(it) }
+        context?.let { Store.settle(it); RainJob.schedule(it) }
         return true
     }
 
@@ -60,12 +60,13 @@ class RainProvider : ContentProvider() {
         private val FAMILY = listOf("com.fergusonconsultancy.", "com.cerniera.")
         fun allowed(caller: String?) = caller != null && FAMILY.any { caller.startsWith(it) }
 
-        fun home(c: Context): Place = Store.places(c).let { ps -> ps.firstOrNull { it.here } ?: ps.first() }
+        /** The home place, or null until Cielo has been told where to look (Esordio). */
+        fun home(c: Context): Place? = Store.places(c).let { ps -> ps.firstOrNull { it.here } ?: ps.firstOrNull() }
 
         /** The next rain from the home place's cached forecast: (starts_at, chance, mm), or null. */
         fun next(c: Context, now: Long): Triple<Long, Float, Float>? {
             if (!with(Store) { c.shareRain }) return null
-            val f = Weather.cached(c, home(c)) ?: return null
+            val f = Weather.cached(c, home(c) ?: return null) ?: return null
             if (now - f.fetched > FRESH) return null
             val n = Today.next(f, f.hourAt(now)) ?: return null
             val at = f.epoch(n.hour).takeIf { it > 0 } ?: return null
@@ -86,8 +87,9 @@ class RainJob : JobService() {
     override fun onStartJob(p: JobParameters): Boolean {
         if (!with(Store) { shareRain }) return false
         if (io.isShutdown) return false
+        val home = RainProvider.home(this) ?: return false
         task = io.submit {
-            val ok = runCatching { Weather.refresh(this, RainProvider.home(this)) }.isSuccess
+            val ok = runCatching { Weather.refresh(this, home) }.isSuccess
             if (!Thread.currentThread().isInterrupted) jobFinished(p, !ok)
         }
         return true
