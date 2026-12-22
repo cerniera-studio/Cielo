@@ -83,6 +83,7 @@ class MainActivity : Activity() {
             bottomInset = maxOf(bars.bottom, insets.getInsets(WindowInsets.Type.ime()).bottom)
             sheet?.place(wide, bottomInset)
             esordio?.place(bars.left, bars.top, bars.right, bars.bottom, insets.getInsets(WindowInsets.Type.ime()).bottom)
+            if (BuildConfig.DEBUG) android.util.Log.d("CieloBars", "bars ${bars.bottom} keyboard ${insets.getInsets(WindowInsets.Type.ime()).bottom}")
             sky.refreshData()
             insets
         }
