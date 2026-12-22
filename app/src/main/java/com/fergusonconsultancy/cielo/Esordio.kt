@@ -201,7 +201,7 @@ class EsordioView(
         val c = context
         val r = LinearLayout(c).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-            background = Bits.round(Palette.RAISED, c.dp(16f))
+            background = Bits.round(Palette.RAISED, c.dp(16f)); clipToOutline = true // the focus highlight keeps the corners
             minimumHeight = px(72f)
             setPadding(px(18f), px(14f), px(18f), px(14f))
             contentDescription = "Where I am. Uses your approximate location, and follows you"
@@ -321,8 +321,13 @@ class EsordioView(
 
     private fun lineY() = insetT + (wordsTop() - insetT) * 0.58f
 
+    // PROBE, to be taken out
+    override fun requestLayout() { android.util.Log.d("EsordioAsk", android.util.Log.getStackTraceString(Throwable()).lines().drop(2).take(9).joinToString("<") { it.trim().removePrefix("at ").substringBefore("(") }); super.requestLayout() }
+    override fun onLayout(ch: Boolean, l: Int, t: Int, r: Int, b: Int) { android.util.Log.d("EsordioLaid", "$ch"); super.onLayout(ch, l, t, r, b) }
+
     override fun onDraw(c: Canvas) {
         super.onDraw(c)
+        android.util.Log.d("EsordioDrew", "born ${born != null} working $working")
         val b = born
         val e = b?.at(0f, 620f) ?: 1f
         light().draw(c, 0f, width.toFloat(), height.toFloat(), 0.6f + 0.4f * e)
