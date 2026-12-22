@@ -16,6 +16,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.provider.Settings
+import android.view.View
 import android.view.WindowInsets
 import android.widget.FrameLayout
 import java.util.concurrent.Executors
@@ -37,6 +38,8 @@ class MainActivity : Activity() {
     private var sheet: Sheet? = null
     private var bottomInset = 0
     private var arrived = false
+    /** Cielo with no places yet, asking where to look; null once it knows. */
+    private var esordio: EsordioView? = null
     private val feel by lazy { Feel(this) }
     /** The place a pull asked for: when its forecast lands, the answering note plays. */
     private var pulledFor: String? = null
@@ -66,6 +69,7 @@ class MainActivity : Activity() {
         // no longer says so (the attributes are deprecated), so the window is told here
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) clearBars()
         hinge = Hinge(this)
+        Store.settle(this)
         places = Store.places(this)
 
         root = FrameLayout(this)
@@ -78,6 +82,7 @@ class MainActivity : Activity() {
             sky.leftInset = bars.left.toFloat(); sky.rightInset = bars.right.toFloat()
             bottomInset = maxOf(bars.bottom, insets.getInsets(WindowInsets.Type.ime()).bottom)
             sheet?.place(wide, bottomInset)
+            esordio?.place(bars.left, bars.top, bars.right, bars.bottom, insets.getInsets(WindowInsets.Type.ime()).bottom)
             sky.refreshData()
             insets
         }
@@ -102,6 +107,7 @@ class MainActivity : Activity() {
         sky.onPage = { with(Store) { page = it } }
         applySettings()
         sky.setPage(with(Store) { page })
+        if (places.isEmpty()) debut()
         // Tests only, debug builds: --es open places opens the Places sheet (the header is drawn,
         // so inside a pop-up window it can't be tapped by position)
         if (BuildConfig.DEBUG && intent?.getStringExtra("open") == "places") root.post { showPlaces() }
@@ -175,6 +181,8 @@ class MainActivity : Activity() {
                 if (f != null) { forecasts[p.id] = f; failed -= p.id } else failed += p.id
                 if (pulledFor == p.id) { pulledFor = null; if (f != null) with(Store) { feel.landed(pullSound) } }
                 push()
+                // The first place's forecast, or word that it couldn't be had: the sky takes over either way
+                if (esordio?.opening == true) debutOver()
                 if (f != null && !arrived) { arrived = true; sky.arrive() }
                 (sheet as? PlacesSheet)?.render()
             }
@@ -300,6 +308,35 @@ class MainActivity : Activity() {
         s.post { s.place(wide, bottomInset); s.open() }
     }
 
+    // ---- Esordio: the first time, with nowhere to look yet ----
+    private fun debut() {
+        sky.visibility = View.INVISIBLE
+        lateinit var e: EsordioView
+        e = EsordioView(this,
+            search = { q, done -> runIo { val r = runCatching { Weather.search(q) }.getOrNull(); postUi { if (!e.closing && !e.opening) done(r) } } },
+            pick = { p ->
+                // Named by hand: a search for where the phone is, if one is still running, is let go
+                cancelFixes(); locating = null
+                places += p; Store.savePlaces(this, places)
+                choose(places.size - 1)
+                refresh(p, force = true)
+                e.render()
+            },
+            locate = { askLocation(e) },
+            chosen = { places.firstOrNull() },
+        )
+        esordio = e
+        root.addView(e, FrameLayout.LayoutParams(-1, -1))
+    }
+
+    private fun debutOver() {
+        val e = esordio ?: return
+        esordio = null
+        if (locating === e) locating = null
+        sky.visibility = View.VISIBLE
+        e.leave { root.removeView(e) }
+    }
+
     private fun showPlaces() {
         lateinit var ps: PlacesSheet
         ps = PlacesSheet(this,
@@ -339,8 +376,8 @@ class MainActivity : Activity() {
     private fun showSettings() = show(SettingsSheet(this, BuildConfig.VERSION_NAME + " · build " + BuildConfig.BUILD, { applySettings() },
         rain = { done ->
             // Scroscio's test asks for the place on screen
-            val p = places.getOrNull(sky.page) ?: places.first()
-            runIo { val k = Scroscio.check(this, p); postUi { done(k) } }
+            val p = places.getOrNull(sky.page) ?: places.firstOrNull()
+            if (p != null) runIo { val k = Scroscio.check(this, p); postUi { done(k) } }
         }))
 
     @Deprecated("Back closes a sheet first")
@@ -350,15 +387,15 @@ class MainActivity : Activity() {
     }
 
     // ---- location ----
-    // Asked for once, from Places ("Use my location"). After that the place it makes follows you:
+    // Asked for once, from Esordio ("Where I am") or Places ("Use my location"). After that the place it makes follows you:
     // re-checked when Cielo opens, every quarter of an hour while it's open, and on a pull.
-    private var locating: PlacesSheet? = null
+    private var locating: Asker? = null
     private var following = false
     private var lastFix = 0L
 
     private fun mayLocate() = checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
 
-    private fun askLocation(ps: PlacesSheet) {
+    private fun askLocation(ps: Asker) {
         locating = ps
         if (mayLocate()) locate(ps)
         else requestPermissions(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION), 7)
@@ -386,9 +423,10 @@ class MainActivity : Activity() {
         }
     }
 
-    /** "Use my location" in Places: makes the place that follows you, or moves it here. */
-    private fun locate(ps: PlacesSheet) {
+    /** "Where I am" in Esordio, "Use my location" in Places: makes the place that follows you, or moves it here. */
+    private fun locate(ps: Asker) {
         ps.say("Finding where you are")
+        ps.finding()
         // The place is still made if the sheet has closed meanwhile (that was the ask); only the sheet's
         // own words and list are left alone once it is on its way out
         fun live() = !ps.closing && !isDestroyed
@@ -398,6 +436,8 @@ class MainActivity : Activity() {
             runIo {
                 val name = nameOf(loc, null)
                 postUi {
+                    // Esordio was answered by name while the fix was being named: that answer stands
+                    if ((ps as? EsordioView)?.opening == true) return@postUi
                     lastFix = System.currentTimeMillis()
                     val p = Place("here", name, "Your location", loc.latitude, loc.longitude, here = true)
                     val at = places.indexOfFirst { it.here }

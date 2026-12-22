@@ -1,0 +1,116 @@
+#!/usr/bin/env bash
+# Esordio: the first time Cielo opens, on a phone with no places. In the phone's four shapes: the
+# question, both answers and the units line whole and in view, nothing on the crease, the empty sky's
+# line clear above the words; then the same with the keyboard up. Then a town is searched for and
+# chosen, "Where I am" is asked, the units follow three regions, and a phone that already had Cielo
+# keeps Leeds, °C and mph. Shots go to shots/esordio-*.png.
+set +e
+PKG=com.fergusonconsultancy.cielo
+APK=$(ls app/build/outputs/apk/debug/*.apk | head -1)
+mkdir -p shots; FAIL=0
+for i in $(seq 1 30); do [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ] && break; sleep 2; done
+sleep 40
+adb install -r "$APK"; adb logcat -c
+adb shell settings put global hide_error_dialogs 1
+adb shell settings put system accelerometer_rotation 0
+# The on-screen keyboard shows although the emulator also has a hardware one
+adb shell settings put secure show_ime_with_hard_keyboard 1
+fail() { echo "::error::esordio $*"; FAIL=1; }
+note() { echo "::notice::esordio $*"; }
+shot() { adb exec-out screencap -p > "shots/esordio-$1.png" </dev/null; [ "$(adb get-state 2>/dev/null)" = device ] || { echo "::error::the emulator went offline at esordio: $1"; exit 1; }; }
+rec() { adb shell run-as $PKG cat files/esordio.json 2>/dev/null </dev/null; }
+get() { rec | python3 -c "import sys,json;d=json.load(sys.stdin);v=d['$1'];print(*v) if isinstance(v,list) else print(v)" 2>/dev/null; }
+tap() { read -r L T R B <<< "$(get "$1")"; [ -n "$B" ] && adb shell input tap $(( (L+R)/2 )) $(( (T+B)/2 )) </dev/null || fail "no $1 to tap"; }
+prefs() { adb shell run-as $PKG cat shared_prefs/cielo.xml 2>/dev/null </dev/null; }
+fresh() { adb shell pm clear $PKG >/dev/null </dev/null; adb shell am start -W -n $PKG/.MainActivity >/dev/null </dev/null
+  for i in $(seq 1 15); do sleep 1; [ -n "$(rec)" ] && break; done; sleep 2; }
+settled() { for i in $(seq 1 25); do sleep 1; adb shell run-as $PKG cat files/layout.json 2>/dev/null </dev/null | python3 -c "import sys,json;sys.exit(len(json.load(sys.stdin)['rows'])<7)" 2>/dev/null && return 0; done; return 1; }
+check() {  # name rest|typing
+  python3 - "$1" "$2" "$(rec)" <<'PY' || FAIL=1
+import sys,json
+name,when=sys.argv[1:3]
+try: d=json.loads(sys.argv[3])
+except Exception: print(f"::error::esordio {name}: not on screen"); sys.exit(1)
+bad=[]; k=d["density"]; w=d["width"]; lim=d["height"]-d["foot"]; wide=w>=600*k
+need=["question","here","field","units"] if when=="rest" else ["field"]
+for n in need:
+    b=d[n]
+    if not b: bad.append(f"no {n}"); continue
+    if b[1]<d["top"] or b[3]>lim+1: bad.append(f"{n} at {b[1]}-{b[3]}, outside {d['top']}-{lim}")
+    if b[0]<0 or b[2]>w: bad.append(f"{n} runs off the side")
+    if wide and b[0]<w/2<b[2]: bad.append(f"{n} sits on the crease")
+if when=="rest":
+    if d["line"]<0: bad.append("no room for the empty sky's line")
+    elif d["question"] and d["line"]>d["question"][1]-20*k: bad.append("the line touches the question")
+elif d["foot"]<=d["top"]+40*k: bad.append("the keyboard didn't come up")
+print(("::error::" if bad else "::notice::")+f"esordio {name} ({when}): "+("; ".join(bad) if bad else f"whole and in view; line {d['line']}, words from {(d['question'] or d['field'])[1]}, foot {lim}"))
+sys.exit(bool(bad))
+PY
+}
+
+for spec in "cover-portrait 823x1920 320 0" "cover-landscape 823x1838 320 1" "main-portrait 1503x1568 280 0" "main-landscape 1503x1568 280 1"; do
+  set -- $spec
+  adb shell wm density $3; adb shell wm size $2; adb shell settings put system user_rotation $4; sleep 3
+  fresh; shot $1; check $1 rest
+  tap field; sleep 3; adb shell input text Lisbon </dev/null; sleep 5
+  shot $1-typing; check $1 typing
+  n=$(get results); [ "${n:-0}" -gt 0 ] && note "$1: $n towns found" || echo "::warning::esordio $1: no towns came back (network?)"
+done
+
+# Nothing is fetched or kept for a place nobody chose
+prefs | grep -q 'name="f_' && fail "a forecast was fetched before any place was chosen" || note "nothing fetched before a place is chosen"
+
+# Turned mid-search: what was typed stays
+adb shell settings put system user_rotation 0; sleep 4; shot turned-mid-search
+adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb shell cat /sdcard/ui.xml | grep -q 'text="Lisbon"' && note "a turn keeps what was typed" || fail "a turn lost what was typed"
+
+# A town, chosen on the cover: the first sky arrives, and is there next time without asking
+adb shell wm density 320; adb shell wm size 823x1920; adb shell settings put system user_rotation 0; sleep 3
+fresh; tap field; sleep 2; adb shell input text Lisbon </dev/null; sleep 5
+read -r L T R B <<< "$(get field)"
+adb shell input tap $(( (L+R)/2 )) $(( B + 70 )) </dev/null; sleep 0.4; shot chosen
+if settled; then
+  sleep 2; shot first-sky
+  prefs | grep -q 'Lisbon' && note "Lisbon chosen, its sky up" || fail "a sky came up, but not Lisbon's"
+  prefs | grep -q 'Leeds' && fail "Leeds is still in the places"
+  adb shell am force-stop $PKG; adb shell run-as $PKG rm -f files/esordio.json; adb shell am start -W -n $PKG/.MainActivity >/dev/null; sleep 5
+  [ -z "$(rec)" ] && note "opened again: straight to the sky" || fail "opened again: it asked a second time"
+else shot no-sky; fail "no sky after choosing a town"; fi
+
+# "Where I am", with location already allowed; then refused
+adb shell pm clear $PKG >/dev/null; adb shell pm grant $PKG android.permission.ACCESS_COARSE_LOCATION
+adb emu geo fix -0.1276 51.5072 >/dev/null 2>&1
+adb shell am start -W -n $PKG/.MainActivity >/dev/null; sleep 5; adb emu geo fix -0.1276 51.5072 >/dev/null 2>&1
+tap here; sleep 0.7; shot finding
+if settled; then sleep 1; shot where-i-am; prefs | grep -q 'here&quot;:true' && note "Where I am: found, and it follows" || fail "Where I am: no place that follows"
+else shot where-i-am; echo "::warning::esordio Where I am: the emulator gave no fix ($(prefs | wc -c) bytes kept)"; fi
+fresh; tap here; sleep 3; shot permission
+adb shell input keyevent KEYCODE_BACK; sleep 2; shot refused
+
+# The units follow the region
+for spec in "en-GB|°C and mph" "en-US|°F and mph" "fr-FR|°C and km/h"; do
+  adb shell pm clear $PKG >/dev/null; adb shell cmd locale set-app-locales $PKG --locales "${spec%%|*}"
+  adb shell am start -W -n $PKG/.MainActivity >/dev/null; sleep 5; shot "units-${spec%%|*}"
+  s=$(get says); case "$s" in "In ${spec##*|},"*) note "${spec%%|*}: $s";; *) fail "${spec%%|*}: expected ${spec##*|}, got '$s'";; esac
+done
+
+# A phone that already had Cielo, never told a place: Leeds, °C and mph stay, whatever its region
+adb shell pm clear $PKG >/dev/null; adb shell cmd locale set-app-locales $PKG --locales en-US
+adb shell run-as $PKG mkdir -p shared_prefs
+printf '%s' "<?xml version='1.0' encoding='utf-8' standalone='yes' ?><map><string name=\"f_53.800,-1.549\">{}</string></map>" > /tmp/old.xml
+adb exec-in run-as $PKG sh -c "cat > shared_prefs/cielo.xml" < /tmp/old.xml
+adb shell am start -W -n $PKG/.MainActivity >/dev/null
+settled; sleep 1; shot already-had-cielo
+P=$(prefs)
+if [ -z "$(rec)" ] && echo "$P" | grep -q Leeds && echo "$P" | grep -q 'name="fahrenheit" value="false"' && echo "$P" | grep -q 'name="wind">mph'; then note "a phone that already had Cielo: still Leeds, °C and mph, never asked"
+else fail "a phone that already had Cielo was changed"; fi
+
+adb shell pm clear $PKG >/dev/null; adb shell cmd locale set-app-locales $PKG --locales ""
+adb shell settings put secure show_ime_with_hard_keyboard 0
+adb shell wm size reset; adb shell wm density reset
+adb logcat -d > shots/logcat-esordio.txt
+if grep -A2 "FATAL EXCEPTION" shots/logcat-esordio.txt | grep -q "Process: $PKG"; then
+  grep -A 30 "FATAL EXCEPTION" shots/logcat-esordio.txt | grep AndroidRuntime | head -30 | sed 's/^.*AndroidRuntime: //' | while IFS= read -r l; do echo "::error::$l"; done
+  exit 1
+fi
+exit $FAIL

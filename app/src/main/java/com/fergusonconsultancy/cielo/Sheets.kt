@@ -39,6 +39,25 @@ object Bits {
 
     fun round(colour: Int, r: Float) = GradientDrawable().apply { setColor(colour); cornerRadius = r }
 
+    /** A place as a row: its name, a line beneath, and one word at the edge that acts on it. */
+    fun Context.placeRow(title: String, detail: String, action: String?, chosen: Boolean = false, onAction: (() -> Unit)? = null, onTap: (() -> Unit)? = null): View {
+        val c = this
+        val r = LinearLayout(c).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = c.dp(60f).toInt()
+        }
+        val text = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL }
+        text.addView(c.words(title, 15.5f, if (chosen) Palette.CHAMPAGNE else Palette.IVORY, 600))
+        if (detail.isNotEmpty()) text.addView(c.words(detail, 12.5f, Palette.MUTED, 500).apply { setPadding(0, c.dp(4f).toInt(), 0, 0) })
+        r.addView(text, LinearLayout.LayoutParams(0, -2, 1f))
+        if (action != null) r.addView(c.words(action, 14f, if (onTap == null) Palette.CHAMPAGNE else Palette.MUTED, 600).apply {
+            setPadding(c.dp(16f).toInt(), c.dp(14f).toInt(), 0, c.dp(14f).toInt())
+            setOnClickListener { (onAction ?: onTap)?.invoke() }
+        })
+        if (onTap != null) r.setOnClickListener { onTap() } else if (onAction != null) r.setOnClickListener { onAction() }
+        return r
+    }
+
     /** The Kit's segmented control: the champagne thumb stretches as it travels (the Membrane). */
     fun Context.segments(options: List<String>, chosen: Int, pick: (Int) -> Unit): View =
         com.cerniera.kit.Segmented(this, options, chosen, pick)
@@ -121,35 +140,30 @@ open class Sheet(context: Context, title: String) : FrameLayout(context) {
     }
 }
 
-class PlacesSheet(
-    context: Context,
-    private val places: () -> List<Place>,
-    private val current: () -> Int,
-    private val tempOf: (Place) -> String?,
+/**
+ * Finding a town by name: the field, the line beneath it, one way out when there is one, and what was
+ * found. Places and Esordio both ask with it, so a search reads and behaves the same in either.
+ */
+class TownSearch(
+    private val c: Context, prompt: String, private val action: String,
     private val search: (String, (List<Place>?) -> Unit) -> Unit,
-    private val add: (Place) -> Unit,
-    private val pick: (Int) -> Unit,
-    private val remove: (Int) -> Unit,
-    private val locate: () -> Unit,
-) : Sheet(context, "Places") {
-
-    private val field = EditText(context)
-    private val note: TextView = Bits.run { context.words("", 13.5f, Palette.MUTED, 450).apply { setPadding(0, context.dp(12f).toInt(), 0, 0); visibility = GONE } }
+    private val choose: (Place) -> Unit,
+) {
+    val field = EditText(c)
+    val note: TextView = Bits.run { c.words("", 13.5f, Palette.MUTED, 450).apply { setPadding(0, c.dp(12f).toInt(), 0, 0); visibility = View.GONE } }
     /** A champagne action under the note, when the note has a way out ("Open app settings"). */
-    private val noteAction: TextView = Bits.run { context.words("", 15f, Palette.CHAMPAGNE, 600).apply {
-        minHeight = context.dp(48f).toInt(); gravity = Gravity.CENTER_VERTICAL; visibility = GONE
+    val noteAction: TextView = Bits.run { c.words("", 15f, Palette.CHAMPAGNE, 600).apply {
+        minHeight = c.dp(48f).toInt(); gravity = Gravity.CENTER_VERTICAL; visibility = View.GONE
     } }
-    private val results = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
-    private val saved = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+    val results = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL }
     private val handler = Handler(Looper.getMainLooper())
     private var pending: Runnable? = null
     private var asked = ""
 
     init {
         with(Bits) {
-            val c = context
             field.apply {
-                hint = "Add a town or city"
+                hint = prompt
                 setHintTextColor(Palette.FAINT); setTextColor(Palette.IVORY)
                 typeface = Type.sans(c, 450); setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16f)
                 background = Bits.round(Palette.RAISED, c.dp(16f))
@@ -171,10 +185,82 @@ class PlacesSheet(
                     }
                 })
             }
-            body.addView(field, LinearLayout.LayoutParams(-1, c.dp(54f).toInt()).apply { topMargin = c.dp(22f).toInt() })
-            body.addView(note)
-            body.addView(noteAction, LinearLayout.LayoutParams(-2, -2))
-            body.addView(results)
+        }
+    }
+
+    private fun find(q: String) {
+        val s = q.trim()
+        if (s == asked) return
+        asked = s
+        results.removeAllViews()
+        if (s.length < 2) { say(""); return }
+        say("Searching")
+        search(s) { found ->
+            if (asked != s) return@search
+            results.removeAllViews()
+            when {
+                // Forgotten, so the Search key asks again rather than taking it as already answered
+                found == null -> { asked = ""; say("Search isn't reachable right now. Check the connection and try again.") }
+                found.isEmpty() -> say("No place found for “$s”. Try a nearby town or another spelling.")
+                else -> {
+                    say("")
+                    found.forEach { p -> results.addView(Bits.run { c.placeRow(p.name, p.detail, action, onAction = { choose(p) }) }) }
+                }
+            }
+        }
+    }
+
+    /** A line under the field, and optionally one action beneath it; an empty line clears both. */
+    fun say(s: String, actionLabel: String? = null, onAction: (() -> Unit)? = null) {
+        note.text = s; note.visibility = if (s.isEmpty()) View.GONE else View.VISIBLE
+        if (s.isNotEmpty() && actionLabel != null && onAction != null) {
+            noteAction.text = actionLabel
+            noteAction.contentDescription = actionLabel
+            noteAction.setOnClickListener { onAction() }
+            noteAction.visibility = View.VISIBLE
+        } else {
+            noteAction.setOnClickListener(null)
+            noteAction.visibility = View.GONE
+        }
+    }
+
+    /** Emptied, with nothing left waiting to be asked or answered. */
+    fun clear() {
+        field.setText("")
+        stop()
+        asked = ""
+        results.removeAllViews()
+    }
+
+    /** A search still waiting out its pause is dropped with its screen, so it never runs on a closed one. */
+    fun stop() {
+        pending?.let { handler.removeCallbacks(it) }
+        pending = null
+    }
+}
+
+class PlacesSheet(
+    context: Context,
+    private val places: () -> List<Place>,
+    private val current: () -> Int,
+    private val tempOf: (Place) -> String?,
+    search: (String, (List<Place>?) -> Unit) -> Unit,
+    private val add: (Place) -> Unit,
+    private val pick: (Int) -> Unit,
+    private val remove: (Int) -> Unit,
+    private val locate: () -> Unit,
+) : Sheet(context, "Places"), Asker {
+
+    private val towns: TownSearch = TownSearch(context, "Add a town or city", "Add", search) { p -> found(p) }
+    private val saved = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+
+    init {
+        with(Bits) {
+            val c = context
+            body.addView(towns.field, LinearLayout.LayoutParams(-1, c.dp(54f).toInt()).apply { topMargin = c.dp(22f).toInt() })
+            body.addView(towns.note)
+            body.addView(towns.noteAction, LinearLayout.LayoutParams(-2, -2))
+            body.addView(towns.results)
             body.addView(c.words("Use my location", 15f, Palette.CHAMPAGNE, 600).apply {
                 setPadding(0, c.dp(20f).toInt(), 0, c.dp(6f).toInt())
                 setOnClickListener { locate() }
@@ -185,75 +271,22 @@ class PlacesSheet(
         render()
     }
 
-    private fun find(q: String) {
-        val s = q.trim()
-        if (s == asked) return
-        asked = s
-        results.removeAllViews()
-        if (s.length < 2) { note.visibility = GONE; return }
-        note.text = "Searching"; note.visibility = VISIBLE
-        search(s) { found ->
-            if (asked != s) return@search
-            results.removeAllViews()
-            when {
-                found == null -> note.text = "Search isn't reachable right now. Check the connection and try again."
-                found.isEmpty() -> note.text = "No place found for “$s”. Try a nearby town or another spelling."
-                else -> {
-                    note.visibility = GONE
-                    found.forEach { p -> results.addView(row(p.name, p.detail, "Add") { add(p); field.setText(""); hideKeyboard() }) }
-                }
-            }
-        }
-    }
+    private fun found(p: Place) { add(p); towns.clear(); hideKeyboard() }
 
-    private fun row(title: String, detail: String, action: String?, chosen: Boolean = false, onAction: (() -> Unit)? = null, onTap: (() -> Unit)? = null): View = with(Bits) {
-        val c = context
-        val r = LinearLayout(c).apply {
-            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-            minimumHeight = c.dp(60f).toInt()
-        }
-        val text = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL }
-        text.addView(c.words(title, 15.5f, if (chosen) Palette.CHAMPAGNE else Palette.IVORY, 600))
-        if (detail.isNotEmpty()) text.addView(c.words(detail, 12.5f, Palette.MUTED, 500).apply { setPadding(0, c.dp(4f).toInt(), 0, 0) })
-        r.addView(text, LinearLayout.LayoutParams(0, -2, 1f))
-        if (action != null) r.addView(c.words(action, 14f, if (onTap == null) Palette.CHAMPAGNE else Palette.MUTED, 600).apply {
-            setPadding(c.dp(16f).toInt(), c.dp(14f).toInt(), 0, c.dp(14f).toInt())
-            setOnClickListener { (onAction ?: onTap)?.invoke() }
-        })
-        if (onTap != null) r.setOnClickListener { onTap() } else if (onAction != null) r.setOnClickListener { onAction() }
-        r
-    }
-
-    private fun row(title: String, detail: String, action: String, onAction: () -> Unit) = row(title, detail, action, false, onAction, null)
-
-    fun render() {
+    override fun render() {
         saved.removeAllViews()
         val list = places()
         list.forEachIndexed { i, p ->
             val detail = listOfNotNull(if (p.here) "Your location" else p.detail.takeIf { it.isNotEmpty() }, tempOf(p)).joinToString(" · ")
-            saved.addView(row(p.name, detail, if (list.size > 1) "Remove" else null, i == current(),
-                onAction = if (list.size > 1) ({ remove(i) }) else null, onTap = { pick(i) }))
+            saved.addView(Bits.run { context.placeRow(p.name, detail, if (list.size > 1) "Remove" else null, i == current(),
+                onAction = if (list.size > 1) ({ remove(i) }) else null, onTap = { pick(i) }) })
         }
     }
 
-    /** A line under the field, and optionally one action beneath it; an empty line clears both. */
-    fun say(s: String, actionLabel: String? = null, onAction: (() -> Unit)? = null) {
-        note.text = s; note.visibility = if (s.isEmpty()) GONE else VISIBLE
-        if (s.isNotEmpty() && actionLabel != null && onAction != null) {
-            noteAction.text = actionLabel
-            noteAction.contentDescription = actionLabel
-            noteAction.setOnClickListener { onAction() }
-            noteAction.visibility = VISIBLE
-        } else {
-            noteAction.setOnClickListener(null)
-            noteAction.visibility = GONE
-        }
-    }
+    override fun say(s: String, actionLabel: String?, onAction: (() -> Unit)?) = towns.say(s, actionLabel, onAction)
 
-    /** A search still waiting out its pause is dropped with the sheet, so it never runs on a closed one. */
     override fun onDetachedFromWindow() {
-        pending?.let { handler.removeCallbacks(it) }
-        pending = null
+        towns.stop()
         super.onDetachedFromWindow()
     }
 }

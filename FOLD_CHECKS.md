@@ -2,6 +2,12 @@
 
 Things the emulator can't show, checked by hand on the Galaxy Z Fold 8 Ultra. Officina reads this list, and Giro walks it; tick an item there, or here.
 
+## Esordio: the first time
+
+- [ ] On a phone new to Cielo (or after clearing Cielo's storage): it asks where to look, and "Where I am" finds the right town
+- [ ] Searching with the keyboard up: the field and the towns found stay in view <!-- giro: cover upright, cover turned, main upright -->
+- [ ] After choosing, the question clears and the first sky arrives through it without a flash
+
 ## Schiarita: the dry gap
 
 - [x] On a showery day, the second line names the dry hours between the rain, and they stay dry

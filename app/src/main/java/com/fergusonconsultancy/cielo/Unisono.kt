@@ -38,7 +38,7 @@ class Unisono : ContentProvider() {
         val c = context ?: return out
         out.setNotificationUri(c.contentResolver, URI)
         if (!allowed()) return out
-        val home = RainProvider.home(c)
+        val home = RainProvider.home(c) ?: return out
         val raw = Store.prefs(c).getString("f_" + home.id, null) ?: return out
         val fetched = runCatching { org.json.JSONObject(raw).optLong("fetched", 0L) }.getOrDefault(0L)
         out.addRow(arrayOf<Any>(home.name, home.lat, home.lon, if (home.here) 1 else 0, fetched, raw))
@@ -50,7 +50,7 @@ class Unisono : ContentProvider() {
         val c = context ?: return null
         if (!allowed() || method != "refresh") return null
         val maxAge = arg?.toLongOrNull() ?: (30 * 60_000L)
-        val home = RainProvider.home(c)
+        val home = RainProvider.home(c) ?: return Bundle().apply { putBoolean("ok", false) }
         val have = Weather.cached(c, home)
         val ok = if (have != null && !stale(have.fetched, System.currentTimeMillis(), maxAge)) true
             else fetchWithin(c, home, TIMEOUT_MS)
