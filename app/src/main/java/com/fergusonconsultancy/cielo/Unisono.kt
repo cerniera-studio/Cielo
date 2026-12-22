@@ -23,15 +23,18 @@ import android.os.Bundle
  * `call("refresh", maxAgeMs)` fetches the home place first if Cielo's copy is older than that,
  * so the widget's half-hourly job keeps both fresh with one request.
  *
- * Unlike the rain, this carries the place, so only Fold Widgets may read it: any other caller
- * gets an empty cursor. After every refresh Cielo tells Fold Widgets ([tell]), so a forecast
+ * Accordo (22 Dec 2026): Sveglia reads it too, so the line under the ringing time, Mattina and
+ * Diurno all speak from this one forecast, for this place.
+ *
+ * Unlike the rain, this carries the place, so only those two may read it ([READERS]): any other
+ * caller gets an empty cursor. After every refresh Cielo tells Fold Widgets ([tell]), so a forecast
  * fetched while Cielo is open reaches the widget at once.
  */
 class Unisono : ContentProvider() {
 
     override fun onCreate() = true
 
-    private fun allowed() = callingPackage == WIDGETS
+    private fun allowed() = reads(callingPackage)
 
     override fun query(uri: Uri, projection: Array<out String>?, selection: String?, args: Array<out String>?, sort: String?): Cursor {
         val out = MatrixCursor(COLUMNS)
@@ -58,8 +61,8 @@ class Unisono : ContentProvider() {
     }
 
     /**
-     * The fetch runs on Cielo's own thread and Fold Widgets waits at most [ms] for it: a slow network
-     * never holds the widget's thread, and the abandoned fetch is cancelled, not left running.
+     * The fetch runs on Cielo's own thread and the reader waits at most [ms] for it: a slow network
+     * never holds the reader's thread, and the abandoned fetch is cancelled, not left running.
      */
     private fun fetchWithin(c: android.content.Context, home: Place, ms: Long): Boolean {
         val future = io.submit<Boolean> { runCatching { Weather.refresh(c, home) }.isSuccess }
@@ -82,7 +85,11 @@ class Unisono : ContentProvider() {
         val URI: Uri by lazy { Uri.parse("content://$AUTHORITY/home") }
         val COLUMNS = arrayOf("name", "lat", "lon", "here", "fetched", "forecast")
         const val WIDGETS = "com.fergusonconsultancy.foldwidgets"
-        /** How long Fold Widgets' "refresh" may wait for a fetch before it is given up. */
+        const val SVEGLIA = "com.cerniera.sveglia"
+        /** The only apps that may read the place and its forecast, by exact package name. */
+        private val READERS = setOf(WIDGETS, SVEGLIA)
+        fun reads(caller: String?) = caller in READERS
+        /** How long a reader's "refresh" may wait for a fetch before it is given up. */
         const val TIMEOUT_MS = 15_000L
         private val io = java.util.concurrent.Executors.newCachedThreadPool()
         /** Fold Widgets' receiver for "Cielo's forecast moved". */
