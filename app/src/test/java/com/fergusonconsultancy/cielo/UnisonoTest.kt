@@ -15,6 +15,16 @@ class UnisonoTest {
     @Test fun oldCopyIsFetchedAgain() = assertTrue(Unisono.stale(1_000_000L, 1_000_000L + half + 1, half))
     @Test fun copyWithNoTimeIsFetchedAgain() = assertTrue(Unisono.stale(0L, 5L, half))
 
+    /** The place leaves Cielo only for Fold Widgets and Sveglia (Accordo), by exact name. */
+    @Test fun onlyTheTwoReadersSeeThePlace() {
+        assertTrue(Unisono.reads("com.fergusonconsultancy.foldwidgets"))
+        assertTrue(Unisono.reads("com.cerniera.sveglia"))
+        assertFalse(Unisono.reads("com.cerniera.sveglia.fake"))
+        assertFalse(Unisono.reads("com.cerniera.nodo"))
+        assertFalse(Unisono.reads("com.example.app"))
+        assertFalse(Unisono.reads(null))
+    }
+
     /** The fields added for the widget's tiles must not disturb Cielo's own reading. */
     @Test fun extraFieldsLeaveCielosForecastAlone() {
         val days = listOf("2026-12-13", "2026-12-14")
