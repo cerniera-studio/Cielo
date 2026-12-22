@@ -38,7 +38,10 @@ fresh() { adb shell pm clear $PKG >/dev/null </dev/null; adb shell am start -W -
   for i in $(seq 1 15); do sleep 1; [ -n "$(rec)" ] && break; done; sleep 2; }
 settled() { for i in $(seq 1 25); do sleep 1; adb shell run-as $PKG cat files/layout.json 2>/dev/null </dev/null | python3 -c "import sys,json;sys.exit(len(json.load(sys.stdin)['rows'])<7)" 2>/dev/null && return 0; done; return 1; }
 # Waits for towns, up to 20 s: the emulator's network can be slow
-found() { for i in $(seq 1 20); do sleep 1; n=$(get results); [ "${n:-0}" -gt 0 ] && return 0; done; return 1; }
+# and a search that failed is asked again with the Search key, as a person would
+found() { for i in $(seq 1 45); do sleep 1; n=$(get results); [ "${n:-0}" -gt 0 ] && return 0; [ $((i % 14)) = 0 ] && adb shell input keyevent KEYCODE_ENTER </dev/null; done; return 1; }
+# The emulator's taskbar can take the first tap or put the keyboard away again: tap until it is up
+keyboard() { for i in 1 2 3; do tap_field; sleep 3; [ "$(get foot)" -gt 200 ] 2>/dev/null && return 0; done; return 1; }
 check() {  # name rest|typing
   python3 - "$1" "$2" "$(rec)" > check.txt <<'PY' || FAIL=1
 import sys,json
@@ -71,7 +74,7 @@ for spec in "cover-portrait 823x1920 320 0" "cover-landscape 823x1838 320 1" "ma
   adb shell wm density $3; adb shell wm size $2; adb shell settings put system user_rotation $4; sleep 3
   fresh; sleep 4; shot $1; check $1 rest
   adb logcat -d -s Esordio:D | grep bars | tail -8 | sed "s/^/$1 /" >> $out
-  tap_field; sleep 3; adb shell input text Lisbon </dev/null; found; sleep 1
+  keyboard; adb shell input text Lisbon </dev/null; found; sleep 1
   shot $1-typing; check $1 typing
   n=$(get results); [ "${n:-0}" -gt 0 ] && note "$1: $n towns found" || echo "::warning::esordio $1: no towns came back (network?)" | tee -a $out
 done
@@ -85,7 +88,7 @@ adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb shell cat /sdcard
 
 # A town, chosen on the cover: the first sky arrives, and is there next time without asking
 adb shell wm density 320; adb shell wm size 823x1920; adb shell settings put system user_rotation 0; sleep 3
-fresh; tap_field; sleep 2; adb shell input text Lisbon </dev/null; found; sleep 1
+fresh; keyboard; adb shell input text Lisbon </dev/null; found; sleep 1
 tap first; sleep 0.4; shot chosen
 if settled; then
   sleep 2; shot first-sky
