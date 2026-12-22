@@ -17,6 +17,8 @@ adb shell settings put system accelerometer_rotation 0
 adb shell settings put secure show_ime_with_hard_keyboard 1
 # GitHub shows ten notes a step, so every line is kept in shots/esordio.txt too
 out=shots/esordio.txt; : > $out
+API=$(adb shell getprop ro.build.version.sdk | tr -d '\r')
+ime() { adb shell dumpsys input_method </dev/null | grep -q "mInputShown=true"; }
 fail() { echo "::error::esordio $*" | tee -a $out; FAIL=1; }
 note() { echo "::notice::esordio $*" | tee -a $out; }
 shot() { adb exec-out screencap -p > "shots/esordio-$1.png" </dev/null; [ "$(adb get-state 2>/dev/null)" = device ] || { echo "::error::the emulator went offline at esordio: $1"; exit 1; }; }
@@ -43,9 +45,9 @@ found() { for i in $(seq 1 45); do sleep 1; n=$(get results); [ "${n:-0}" -gt 0 
 # The emulator's taskbar can take the first tap or put the keyboard away again: tap until it is up
 keyboard() { for i in 1 2 3; do tap_field; sleep 3; [ "$(get foot)" -gt 200 ] 2>/dev/null && return 0; done; return 1; }
 check() {  # name rest|typing
-  python3 - "$1" "$2" "$(rec)" > check.txt <<'PY' || FAIL=1
+  python3 - "$1" "$2" "$(rec)" "$(ime && echo 1 || echo 0)" "$API" > check.txt <<'PY' || FAIL=1
 import sys,json
-name,when=sys.argv[1:3]
+name,when=sys.argv[1:3]; shown=sys.argv[4]=="1"; api=int(sys.argv[5] or 0)
 try: d=json.loads(sys.argv[3])
 except Exception: print(f"::error::esordio {name}: not on screen"); sys.exit(1)
 bad=[]; k=d["density"]; w=d["width"]; lim=d["height"]-d["foot"]; wide=w>=600*k
@@ -60,7 +62,11 @@ if when=="rest":
     if d["line"]<0: bad.append("no room for the empty sky's line")
     elif d["question"] and d["line"]>d["question"][1]-20*k: bad.append("the line touches the question")
 else:
-    if d["foot"]<=d["top"]+40*k: bad.append("the keyboard didn't come up")
+    if d["foot"]<=200:
+        # Android 13's emulator can report a keyboard that is on screen as gone, in Places too (22 Dec);
+        # Android 16's never does, so there it counts
+        if shown and api<34: print(f"::warning::esordio {name}: the keyboard is up but Android reports it gone; its room isn't checked here")
+        else: bad.append("the keyboard didn't come up")
     f=d["first"]
     if f and f[3]>lim+1: bad.append(f"the first town found ends at {f[3]}, under the keyboard at {lim}")
 print(("::error::" if bad else "::notice::")+f"esordio {name} ({when}): "+("; ".join(bad) if bad else f"whole and in view; line {d['line']}, words from {(d['question'] or d['field'])[1]}, foot {lim}, {d['results']} towns, first {d['first']}"))
