@@ -128,6 +128,7 @@ class EsordioView(
     // ---- debug builds only: where things are, for the launch test ----
     private val recorder = Runnable {
         if (!BuildConfig.DEBUG) return@Runnable
+        recording = false
         fun box(v: View): String {
             if (!v.isShown) return "null"
             val at = IntArray(2); v.getLocationInWindow(at)
@@ -296,7 +297,9 @@ class EsordioView(
         record()
     }
 
-    private fun record() { if (BuildConfig.DEBUG) { removeCallbacks(recorder); postDelayed(recorder, 500) } }
+    private var recording = false
+    /** Half a second after the first change, never put off by later ones, which can keep coming. */
+    private fun record() { if (BuildConfig.DEBUG && !recording) { recording = true; postDelayed(recorder, 500) } }
 
     // ---- the empty sky ----
     private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND }
@@ -321,13 +324,8 @@ class EsordioView(
 
     private fun lineY() = insetT + (wordsTop() - insetT) * 0.58f
 
-    // PROBE, to be taken out
-    override fun requestLayout() { android.util.Log.d("EsordioAsk", android.util.Log.getStackTraceString(Throwable()).lines().drop(2).take(9).joinToString("<") { it.trim().removePrefix("at ").substringBefore("(") }); super.requestLayout() }
-    override fun onLayout(ch: Boolean, l: Int, t: Int, r: Int, b: Int) { android.util.Log.d("EsordioLaid", "$ch"); super.onLayout(ch, l, t, r, b) }
-
     override fun onDraw(c: Canvas) {
         super.onDraw(c)
-        android.util.Log.d("EsordioDrew", "born ${born != null} working $working")
         val b = born
         val e = b?.at(0f, 620f) ?: 1f
         light().draw(c, 0f, width.toFloat(), height.toFloat(), 0.6f + 0.4f * e)

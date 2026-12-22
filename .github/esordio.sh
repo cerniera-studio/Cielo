@@ -99,7 +99,9 @@ adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb shell cat /sdcard
 adb shell wm density 320; adb shell wm size 823x1920; adb shell settings put system user_rotation 0; sleep 3
 fresh; keyboard; adb shell input text Lisbon </dev/null; found; sleep 1
 tap first; sleep 0.4; shot chosen
-if settled; then
+# The emulator's network can drop at that moment; Cielo keeps the place, so opened again it asks again
+UP=1; settled || { adb shell am force-stop $PKG; adb shell am start -W -n $PKG/.MainActivity >/dev/null </dev/null; settled || UP=0; }
+if [ $UP = 1 ]; then
   sleep 2; shot first-sky
   prefs | grep -q 'Lisbon' && note "Lisbon chosen, its sky up" || fail "a sky came up, but not Lisbon's"
   prefs | grep -q 'Leeds' && fail "Leeds is still in the places"
