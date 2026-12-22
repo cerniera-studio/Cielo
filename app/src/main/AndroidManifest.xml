@@ -48,7 +48,7 @@
             android:authorities="com.cerniera.cielo.rain"
             android:exported="true" />
 
-        <!-- Unisono: Cielo's home place and forecast, for Fold Widgets' weather widget only (the provider checks the caller) -->
+        <!-- Unisono: Cielo's home place and forecast, for Fold Widgets and Sveglia only (the provider checks the caller) -->
         <provider
             android:name=".Unisono"
             android:authorities="com.cerniera.cielo.sky"

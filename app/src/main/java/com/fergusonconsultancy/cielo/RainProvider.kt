@@ -19,8 +19,8 @@ import java.util.concurrent.Future
  * `content://com.cerniera.cielo.rain/next`: one row with `starts_at` (epoch ms), `chance` (0 to 1)
  * and `mm`. No row means no rain in sight in the next twelve hours, or nothing fresh to say.
  *
- * Only times and chances leave Cielo here, never the place (the place goes only to Fold Widgets,
- * through [Unisono]). The forecast is the home place: "Your
+ * Only times and chances leave Cielo here, never the place (the place goes only to Fold Widgets
+ * and Sveglia, through [Unisono]). The forecast is the home place: "Your
  * location" when it is set, otherwise the first place. Settings → Share rain turns it off.
  * Read only; it never fetches (that is [RainJob]'s work), so a query is instant.
  *
