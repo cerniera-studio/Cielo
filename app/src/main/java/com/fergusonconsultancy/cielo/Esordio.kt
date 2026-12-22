@@ -226,6 +226,7 @@ class EsordioView(
     // ---- the four shapes ----
     /** The bars and the keyboard, all in pixels from the window's edges. */
     fun place(l: Int, t: Int, r: Int, b: Int, ime: Int) {
+        if (BuildConfig.DEBUG) android.util.Log.d("Esordio", "bars $l,$t,$r,$b keyboard $ime in ${width}x$height, words at ${pair.top}+${pair.translationY}")
         insetL = l; insetT = t; insetR = r; insetB = b; keyboard = ime
         arrange()
     }

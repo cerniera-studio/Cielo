@@ -23,6 +23,16 @@ shot() { adb exec-out screencap -p > "shots/esordio-$1.png" </dev/null; [ "$(adb
 rec() { adb shell run-as $PKG cat files/esordio.json 2>/dev/null </dev/null; }
 get() { rec | python3 -c "import sys,json;d=json.load(sys.stdin);v=d['$1'];print(*v) if isinstance(v,list) else print(v)" 2>/dev/null; }
 tap() { read -r L T R B <<< "$(get "$1")"; [ -n "$B" ] && adb shell input tap $(( (L+R)/2 )) $(( (T+B)/2 )) </dev/null || fail "no $1 to tap"; }
+# The field is found by its words, as a finger would, not by where the last layout was recorded
+tap_field() {
+  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+  b=$(adb shell cat /sdcard/ui.xml </dev/null | python3 -c "
+import re,sys
+m=re.search(r'text=\"Search for a town or city\"[^>]*?bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]',sys.stdin.read())
+if m: a,b,c,d=map(int,m.groups()); print((a+c)//2,(b+d)//2)")
+  echo "field on screen at $b, recorded $(get field)" >> $out
+  [ -n "$b" ] && adb shell input tap $b </dev/null || fail "no field on screen"
+}
 prefs() { adb shell run-as $PKG cat shared_prefs/cielo.xml 2>/dev/null </dev/null; }
 fresh() { adb shell pm clear $PKG >/dev/null </dev/null; adb shell am start -W -n $PKG/.MainActivity >/dev/null </dev/null
   for i in $(seq 1 15); do sleep 1; [ -n "$(rec)" ] && break; done; sleep 2; }
@@ -60,7 +70,8 @@ for spec in "cover-portrait 823x1920 320 0" "cover-landscape 823x1838 320 1" "ma
   set -- $spec
   adb shell wm density $3; adb shell wm size $2; adb shell settings put system user_rotation $4; sleep 3
   fresh; sleep 4; shot $1; check $1 rest
-  tap field; sleep 3; adb shell input text Lisbon </dev/null; found; sleep 1
+  adb logcat -d -s Esordio:D | grep bars | tail -8 | sed "s/^/$1 /" >> $out; adb logcat -c
+  tap_field; sleep 3; adb shell input text Lisbon </dev/null; found; sleep 1
   shot $1-typing; check $1 typing
   n=$(get results); [ "${n:-0}" -gt 0 ] && note "$1: $n towns found" || echo "::warning::esordio $1: no towns came back (network?)" | tee -a $out
 done
@@ -74,7 +85,7 @@ adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb shell cat /sdcard
 
 # A town, chosen on the cover: the first sky arrives, and is there next time without asking
 adb shell wm density 320; adb shell wm size 823x1920; adb shell settings put system user_rotation 0; sleep 3
-fresh; tap field; sleep 2; adb shell input text Lisbon </dev/null; found; sleep 1
+fresh; tap_field; sleep 2; adb shell input text Lisbon </dev/null; found; sleep 1
 tap first; sleep 0.4; shot chosen
 if settled; then
   sleep 2; shot first-sky
