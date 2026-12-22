@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   back:
@@ -18,7 +18,7 @@ jobs:
       matrix:
         include:
           - { name: android13, api: 33, gpu: guest }
-          - { name: android16, api: 36, gpu: swiftshader_indirect }
+          - { name: android16, api: 36, gpu: guest }
     steps:
       - uses: actions/checkout@v4
         with:
@@ -53,9 +53,12 @@ jobs:
           disable-animations: false
           script: bash .github/back.sh
 
-      - uses: actions/upload-artifact@v4
+      - name: Publish screenshots to a screens branch
         if: always()
-        with:
-          name: back-${{ matrix.name }}
-          path: shots
-          if-no-files-found: ignore
+        run: |
+          [ -d shots ] || exit 0
+          cd shots
+          git init -q -b screens-back-${{ matrix.name }}
+          git config user.name "Cielo back test"; git config user.email "actions@users.noreply.github.com"
+          git add -A && git commit -qm "Screens from ${GITHUB_SHA::7}"
+          git push -qf "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}" screens-back-${{ matrix.name }}
