@@ -24,8 +24,8 @@ Things the emulator can't show, checked by hand on the Galaxy Z Fold 8 Ultra. Of
 
 ## Giorno: the chosen day's tiles
 
-- [ ] Choosing a day: the tiles and their heading change to that day, and settle without a jump
-- [ ] Back to today: the heading reads Now again, with the readings
+- [x] Choosing a day: the tiles and their heading change to that day, and settle without a jump
+- [x] Back to today: the heading reads Now again, with the readings
 
 ## The fold
 
