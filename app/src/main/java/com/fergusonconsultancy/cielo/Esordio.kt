@@ -116,6 +116,9 @@ class EsordioView(
 
     private var insetL = 0; private var insetT = 0; private var insetR = 0; private var insetB = 0
     private var keyboard = 0
+    /** The keyboard's last word on its height, not yet believed. */
+    private var said = 0
+    private val keyboardGone = Runnable { keyboard = said; arrange() }
 
     private val still = Aria.animationsOff(context)
     private var born: Tween? = null
@@ -227,7 +230,12 @@ class EsordioView(
     /** The bars and the keyboard, all in pixels from the window's edges. */
     fun place(l: Int, t: Int, r: Int, b: Int, ime: Int) {
         if (BuildConfig.DEBUG) android.util.Log.d("Esordio", "bars $l,$t,$r,$b keyboard $ime in ${width}x$height, words at ${pair.top}+${pair.translationY}")
-        insetL = l; insetT = t; insetR = r; insetB = b; keyboard = ime
+        insetL = l; insetT = t; insetR = r; insetB = b
+        // Android 13 on a large screen can say the keyboard has gone and is back several times a second
+        // while it never moves (seen on the emulator, 22 Dec). With the field still being typed in, the
+        // words wait to be sure before they come down
+        removeCallbacks(keyboardGone)
+        if (ime < keyboard && towns.field.hasFocus()) { said = ime; postDelayed(keyboardGone, 350) } else keyboard = ime
         arrange()
     }
 
@@ -387,7 +395,7 @@ class EsordioView(
 
     override fun onDetachedFromWindow() {
         towns.stop()
-        removeCallbacks(recorder)
+        removeCallbacks(recorder); removeCallbacks(keyboardGone)
         super.onDetachedFromWindow()
     }
 

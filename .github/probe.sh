@@ -10,6 +10,8 @@ tapf() { for t in 1 2 3 4 5; do adb shell rm -f /sdcard/ui.xml; timeout 30 adb s
 import re,sys
 m=re.search(r'text=\"(?:Add|Search for) a town or city\"[^>]*?bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]',sys.stdin.read())
 if m: a,b,c,d=map(int,m.groups()); print((a+c)//2,(b+d)//2)"); [ -n "$b" ] && break; sleep 1; done; adb shell input tap $b; }
+ime() { adb shell dumpsys input_method </dev/null | grep -q "mInputShown=true"; }
+keyboard() { for k in 1 2 3 4; do tapf; sleep 4; ime && return 0; done; return 1; }
 count() { adb logcat -d -s CieloBars:D | grep -c "keyboard"; }
 for who in places esordio places esordio; do
   adb shell am force-stop $PKG; adb shell pm clear $PKG >/dev/null
@@ -19,8 +21,8 @@ for who in places esordio places esordio; do
     adb shell am start -W -n $PKG/.MainActivity --es open places >/dev/null
   else adb shell am start -W -n $PKG/.MainActivity >/dev/null; fi
   sleep 12; adb logcat -c; sleep 10; r=$(count)
-  tapf; sleep 6; adb logcat -c; sleep 15; q=$(count); adb exec-out screencap -p > shots/probe-$who.png
+  keyboard && up=up || up="NOT up"; sleep 4; adb logcat -c; sleep 15; q=$(count); adb exec-out screencap -p > shots/probe-$who.png
   adb logcat -d -s CieloBars:D | tail -12 | sed "s/^/   $who /" >> $out
   adb logcat -c; adb shell input text Lisbon; sleep 15; t=$(count)
-  echo "::notice::probe Android $(adb shell getprop ro.build.version.release | tr -d '\r') $who: changes at rest $r in 10 s, keyboard up $q in 15 s, typing $t in 15 s" | tee -a $out
+  echo "::notice::probe Android $(adb shell getprop ro.build.version.release | tr -d '\r') $who (keyboard $up): changes at rest $r in 10 s, keyboard up $q in 15 s, typing $t in 15 s" | tee -a $out
 done
