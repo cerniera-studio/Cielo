@@ -146,6 +146,10 @@ class EsordioView(
         setWillNotDraw(false)
         setBackgroundColor(Palette.GROUND)
         isClickable = true
+        // Reached by a physical keyboard, the page itself is never the thing in focus: Android would lay
+        // its grey highlight over the whole sky. The two answers still show theirs
+        isFocusable = false; defaultFocusHighlightEnabled = false
+        scroll.isFocusable = false; scroll.defaultFocusHighlightEnabled = false
         towns.field.id = R.id.esordio_field
         // The turned cover is short: the field stays in Cielo, never the keyboard's own full-screen one
         towns.field.imeOptions = EditorInfo.IME_ACTION_SEARCH or EditorInfo.IME_FLAG_NO_EXTRACT_UI or EditorInfo.IME_FLAG_NO_FULLSCREEN
