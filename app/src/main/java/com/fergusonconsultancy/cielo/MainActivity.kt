@@ -21,6 +21,8 @@ import android.view.WindowInsets
 import android.widget.FrameLayout
 import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
+import android.window.OnBackInvokedDispatcher
+import android.window.OnBackInvokedCallback
 
 class MainActivity : Activity() {
 
@@ -111,6 +113,7 @@ class MainActivity : Activity() {
         // Tests only, debug builds: --es open places opens the Places sheet (the header is drawn,
         // so inside a pop-up window it can't be tapped by position)
         if (BuildConfig.DEBUG && intent?.getStringExtra("open") == "places") root.post { showPlaces() }
+        if (BuildConfig.DEBUG && intent?.getStringExtra("open") == "settings") root.post { showSettings() }
         // Tests only, debug builds: --es landing "Title|Place|lat|lon|minutes" stands in for Partenza
         if (BuildConfig.DEBUG) intent?.getStringExtra("landing")?.let { Approdo.inject(this, it) }
         // Tests only, debug builds: --es ieri -4 stands in a yesterday 4° warmer than today (none clears)
@@ -300,7 +303,9 @@ class MainActivity : Activity() {
     private fun show(s: Sheet) {
         sheet?.close()
         sheet = s
+        val letBackGo = backCloses(s)
         s.onClosed = {
+            letBackGo()
             if (sheet === s) sheet = null
             if (locating === s) locating = null
         }
@@ -335,6 +340,19 @@ class MainActivity : Activity() {
         if (locating === e) locating = null
         sky.visibility = View.VISIBLE
         e.leave { root.removeView(e) }
+    }
+
+    /**
+     * While a sheet is up, Back closes it rather than Cielo. An app built for Android 16 is never sent
+     * onBackPressed there (Mechack, 22 Dec 2026, on the Fold and the S22 Ultra: Back in Places closed
+     * Cielo), so from Android 13 each sheet asks for Back itself and gives it up once closed. The
+     * keyboard, opened later, still goes first.
+     */
+    private fun backCloses(s: Sheet): () -> Unit {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return {}
+        val back = OnBackInvokedCallback { s.close() }
+        onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, back)
+        return { onBackInvokedDispatcher.unregisterOnBackInvokedCallback(back) }
     }
 
     private fun showPlaces() {
@@ -380,7 +398,7 @@ class MainActivity : Activity() {
             if (p != null) runIo { val k = Scroscio.check(this, p); postUi { done(k) } }
         }))
 
-    @Deprecated("Back closes a sheet first")
+    @Deprecated("Back closes a sheet first: Android 12 only, see backCloses")
     override fun onBackPressed() {
         val s = sheet
         if (s != null && !s.closing) s.close() else @Suppress("DEPRECATION") super.onBackPressed()
