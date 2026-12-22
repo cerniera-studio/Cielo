@@ -97,7 +97,7 @@ class EsordioView(
         private set
 
     private val towns = TownSearch(context, "Search for a town or city", "Choose", search) { p -> if (!opening) pick(p) }
-    private val question = Bits.run { context.words("Where should Cielo look?", 44f, Palette.IVORY).apply {
+    private val question = Bits.run { context.words(QUESTION_TWO, 44f, Palette.IVORY).apply {
         typeface = Type.display(context); setLineSpacing(0f, 1.04f); isAccessibilityHeading = true
     } }
     private val under = Bits.run { context.words("One place to begin with. You can add more later.", 15f, Palette.MUTED, 450).apply {
@@ -109,8 +109,9 @@ class EsordioView(
     private val here = whereIAm()
     private val asking = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
     private val answers = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
-    private val pair = LinearLayout(context)
-    private val stage = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+    // Words on their way from one place to another are never trimmed at an edge they pass
+    private val pair = LinearLayout(context).apply { clipChildren = false; clipToPadding = false }
+    private val stage = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; clipChildren = false; clipToPadding = false }
     private val scroll = ScrollView(context).apply { isVerticalScrollBarEnabled = false; isFillViewport = true; clipToPadding = false }
 
     private var insetL = 0; private var insetT = 0; private var insetR = 0; private var insetB = 0
@@ -132,7 +133,7 @@ class EsordioView(
         val open = wordsTop() - insetT >= 128 * dp
         runCatching {
             java.io.File(context.filesDir, "esordio.json").writeText("{\"question\":${box(question)},\"here\":${box(here)}," +
-                "\"field\":${box(towns.field)},\"units\":${box(units)},\"note\":${box(towns.note)},\"results\":${towns.results.childCount}," +
+                "\"field\":${box(towns.field)},\"units\":${box(units)},\"note\":${box(towns.note)},\"results\":${towns.results.childCount},\"first\":${towns.results.getChildAt(0)?.let { box(it) } ?: "null"}," +
                 "\"says\":\"${units.text}\",\"line\":${if (open) lineY().toInt() else -1}," +
                 "\"width\":$width,\"height\":$height,\"top\":$insetT,\"foot\":${maxOf(insetB, keyboard)},\"density\":$dp}")
         }
@@ -175,7 +176,7 @@ class EsordioView(
                 pair.animate().translationY(0f).setDuration(380).setInterpolator(Tween.EASE).setUpdateListener { invalidate() }.start()
             } else if (r - l != or - ol) { pair.animate().cancel(); pair.translationY = 0f }
             invalidate()
-            if (BuildConfig.DEBUG) { removeCallbacks(recorder); postDelayed(recorder, 500) }
+            record()
         }
         scroll.setOnScrollChangeListener { _, _, _, _, _ -> invalidate() }
         rise(asking, 60L); rise(answers, 140L)
@@ -219,7 +220,7 @@ class EsordioView(
     private fun showUnits() = with(Store) {
         val t = if (context.fahrenheit) "°F" else "°C"
         val w = when (context.windUnit) { "kmh" -> "km/h"; "ms" -> "m/s"; else -> "mph" }
-        units.text = "In $t and $w, from your phone's region. Settings can change both."
+        units.text = "$t and $w, from your phone's region. Change in Settings."
     }
 
     // ---- the four shapes ----
@@ -260,14 +261,29 @@ class EsordioView(
         }
         question.setTextSize(TypedValue.COMPLEX_UNIT_DIP, if (short) 38f else 44f)
 
-        // With a keyboard on a short glass, only the field and what it finds
-        val tight = searching && short
+        // Broken where it reads well, never leaving "look?" alone; the turned cover has room for one line
+        question.text = if (wide && short && !(searching && room >= 300 * dp)) QUESTION else QUESTION_TWO
+
+        // With a keyboard on a short glass, only the field and what it finds. In two columns the towns
+        // take the question's place beside the field, since the keyboard leaves no room beneath it
+        val tight = searching && room < 300 * dp
+        val beside = tight && wide
+        question.visibility = if (beside) GONE else VISIBLE
+        under.visibility = if (beside) GONE else VISIBLE
+        val home = if (beside) asking else answers
+        if (towns.results.parent !== home) {
+            (towns.results.parent as? LinearLayout)?.removeView(towns.results)
+            if (beside) asking.addView(towns.results) else answers.addView(towns.results, answers.indexOfChild(units))
+        }
         asking.visibility = if (tight && !wide) GONE else VISIBLE
         here.visibility = if (tight) GONE else VISIBLE
         (towns.field.layoutParams as LinearLayout.LayoutParams).topMargin = if (tight) 0 else px(10f)
         units.visibility = if (searching) GONE else VISIBLE
         requestLayout(); invalidate()
+        record()
     }
+
+    private fun record() { if (BuildConfig.DEBUG) { removeCallbacks(recorder); postDelayed(recorder, 500) } }
 
     // ---- the empty sky ----
     private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND }
@@ -372,5 +388,10 @@ class EsordioView(
         towns.stop()
         removeCallbacks(recorder)
         super.onDetachedFromWindow()
+    }
+
+    private companion object {
+        const val QUESTION = "Where should Cielo look?"
+        const val QUESTION_TWO = "Where should\nCielo look?"
     }
 }

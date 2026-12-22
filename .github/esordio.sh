@@ -15,8 +15,10 @@ adb shell settings put global hide_error_dialogs 1
 adb shell settings put system accelerometer_rotation 0
 # The on-screen keyboard shows although the emulator also has a hardware one
 adb shell settings put secure show_ime_with_hard_keyboard 1
-fail() { echo "::error::esordio $*"; FAIL=1; }
-note() { echo "::notice::esordio $*"; }
+# GitHub shows ten notes a step, so every line is kept in shots/esordio.txt too
+out=shots/esordio.txt; : > $out
+fail() { echo "::error::esordio $*" | tee -a $out; FAIL=1; }
+note() { echo "::notice::esordio $*" | tee -a $out; }
 shot() { adb exec-out screencap -p > "shots/esordio-$1.png" </dev/null; [ "$(adb get-state 2>/dev/null)" = device ] || { echo "::error::the emulator went offline at esordio: $1"; exit 1; }; }
 rec() { adb shell run-as $PKG cat files/esordio.json 2>/dev/null </dev/null; }
 get() { rec | python3 -c "import sys,json;d=json.load(sys.stdin);v=d['$1'];print(*v) if isinstance(v,list) else print(v)" 2>/dev/null; }
@@ -25,8 +27,10 @@ prefs() { adb shell run-as $PKG cat shared_prefs/cielo.xml 2>/dev/null </dev/nul
 fresh() { adb shell pm clear $PKG >/dev/null </dev/null; adb shell am start -W -n $PKG/.MainActivity >/dev/null </dev/null
   for i in $(seq 1 15); do sleep 1; [ -n "$(rec)" ] && break; done; sleep 2; }
 settled() { for i in $(seq 1 25); do sleep 1; adb shell run-as $PKG cat files/layout.json 2>/dev/null </dev/null | python3 -c "import sys,json;sys.exit(len(json.load(sys.stdin)['rows'])<7)" 2>/dev/null && return 0; done; return 1; }
+# Waits for towns, up to 20 s: the emulator's network can be slow
+found() { for i in $(seq 1 20); do sleep 1; n=$(get results); [ "${n:-0}" -gt 0 ] && return 0; done; return 1; }
 check() {  # name rest|typing
-  python3 - "$1" "$2" "$(rec)" <<'PY' || FAIL=1
+  python3 - "$1" "$2" "$(rec)" > check.txt <<'PY' || FAIL=1
 import sys,json
 name,when=sys.argv[1:3]
 try: d=json.loads(sys.argv[3])
@@ -42,19 +46,23 @@ for n in need:
 if when=="rest":
     if d["line"]<0: bad.append("no room for the empty sky's line")
     elif d["question"] and d["line"]>d["question"][1]-20*k: bad.append("the line touches the question")
-elif d["foot"]<=d["top"]+40*k: bad.append("the keyboard didn't come up")
-print(("::error::" if bad else "::notice::")+f"esordio {name} ({when}): "+("; ".join(bad) if bad else f"whole and in view; line {d['line']}, words from {(d['question'] or d['field'])[1]}, foot {lim}"))
+else:
+    if d["foot"]<=d["top"]+40*k: bad.append("the keyboard didn't come up")
+    f=d["first"]
+    if f and f[3]>lim+1: bad.append(f"the first town found ends at {f[3]}, under the keyboard at {lim}")
+print(("::error::" if bad else "::notice::")+f"esordio {name} ({when}): "+("; ".join(bad) if bad else f"whole and in view; line {d['line']}, words from {(d['question'] or d['field'])[1]}, foot {lim}, {d['results']} towns, first {d['first']}"))
 sys.exit(bool(bad))
 PY
+  tee -a $out < check.txt
 }
 
 for spec in "cover-portrait 823x1920 320 0" "cover-landscape 823x1838 320 1" "main-portrait 1503x1568 280 0" "main-landscape 1503x1568 280 1"; do
   set -- $spec
   adb shell wm density $3; adb shell wm size $2; adb shell settings put system user_rotation $4; sleep 3
-  fresh; shot $1; check $1 rest
-  tap field; sleep 3; adb shell input text Lisbon </dev/null; sleep 5
+  fresh; sleep 4; shot $1; check $1 rest
+  tap field; sleep 3; adb shell input text Lisbon </dev/null; found; sleep 1
   shot $1-typing; check $1 typing
-  n=$(get results); [ "${n:-0}" -gt 0 ] && note "$1: $n towns found" || echo "::warning::esordio $1: no towns came back (network?)"
+  n=$(get results); [ "${n:-0}" -gt 0 ] && note "$1: $n towns found" || echo "::warning::esordio $1: no towns came back (network?)" | tee -a $out
 done
 
 # Nothing is fetched or kept for a place nobody chose
@@ -66,9 +74,8 @@ adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb shell cat /sdcard
 
 # A town, chosen on the cover: the first sky arrives, and is there next time without asking
 adb shell wm density 320; adb shell wm size 823x1920; adb shell settings put system user_rotation 0; sleep 3
-fresh; tap field; sleep 2; adb shell input text Lisbon </dev/null; sleep 5
-read -r L T R B <<< "$(get field)"
-adb shell input tap $(( (L+R)/2 )) $(( B + 70 )) </dev/null; sleep 0.4; shot chosen
+fresh; tap field; sleep 2; adb shell input text Lisbon </dev/null; found; sleep 1
+tap first; sleep 0.4; shot chosen
 if settled; then
   sleep 2; shot first-sky
   prefs | grep -q 'Lisbon' && note "Lisbon chosen, its sky up" || fail "a sky came up, but not Lisbon's"
@@ -79,11 +86,16 @@ else shot no-sky; fail "no sky after choosing a town"; fi
 
 # "Where I am", with location already allowed; then refused
 adb shell pm clear $PKG >/dev/null; adb shell pm grant $PKG android.permission.ACCESS_COARSE_LOCATION
-adb emu geo fix -0.1276 51.5072 >/dev/null 2>&1
-adb shell am start -W -n $PKG/.MainActivity >/dev/null; sleep 5; adb emu geo fix -0.1276 51.5072 >/dev/null 2>&1
+# London, from a stand-in for the phone's own fused provider (the emulator's never answers)
+adb shell appops set com.android.shell android:mock_location allow
+adb shell cmd location set-location-enabled true
+adb shell cmd location providers add-test-provider fused; adb shell cmd location providers set-test-provider-enabled fused true
+adb shell am start -W -n $PKG/.MainActivity >/dev/null; sleep 5
 tap here; sleep 0.7; shot finding
+for i in 1 2 3; do adb shell cmd location providers set-test-provider-location fused --location 51.5072,-0.1276 --accuracy 800; sleep 1; done
 if settled; then sleep 1; shot where-i-am; prefs | grep -q 'here&quot;:true' && note "Where I am: found, and it follows" || fail "Where I am: no place that follows"
-else shot where-i-am; echo "::warning::esordio Where I am: the emulator gave no fix ($(prefs | wc -c) bytes kept)"; fi
+else shot where-i-am; echo "::warning::esordio Where I am: the emulator gave no fix ($(prefs | wc -c) bytes kept)" | tee -a $out; fi
+adb shell cmd location providers remove-test-provider fused
 fresh; tap here; sleep 3; shot permission
 adb shell input keyevent KEYCODE_BACK; sleep 2; shot refused
 
@@ -91,7 +103,7 @@ adb shell input keyevent KEYCODE_BACK; sleep 2; shot refused
 for spec in "en-GB|°C and mph" "en-US|°F and mph" "fr-FR|°C and km/h"; do
   adb shell pm clear $PKG >/dev/null; adb shell cmd locale set-app-locales $PKG --locales "${spec%%|*}"
   adb shell am start -W -n $PKG/.MainActivity >/dev/null; sleep 5; shot "units-${spec%%|*}"
-  s=$(get says); case "$s" in "In ${spec##*|},"*) note "${spec%%|*}: $s";; *) fail "${spec%%|*}: expected ${spec##*|}, got '$s'";; esac
+  s=$(get says); case "$s" in "${spec##*|},"*) note "${spec%%|*}: $s";; *) fail "${spec%%|*}: expected ${spec##*|}, got '$s'";; esac
 done
 
 # A phone that already had Cielo, never told a place: Leeds, °C and mph stay, whatever its region
