@@ -75,7 +75,10 @@ for spec in "cover-portrait 823x1920 320 0" "cover-landscape 823x1838 320 1" "ma
   fresh; sleep 4; shot $1; check $1 rest
   adb logcat -d -s Esordio:D | grep bars | tail -8 | sed "s/^/$1 /" >> $out
   keyboard; adb shell input text Lisbon </dev/null; found; sleep 1
-  shot $1-typing; check $1 typing
+  shot $1-typing
+  # The emulator's taskbar comes and goes under the keyboard and moves the bars for a moment: read once they rest
+  for t in 1 2 3 4 5 6; do [ "$(get foot)" -gt 200 ] 2>/dev/null && break; sleep 1; done; check $1 typing
+  adb logcat -d -s Esordio:D | grep bars | tail -6 | sed "s/^/$1 typing /" >> $out
   n=$(get results); [ "${n:-0}" -gt 0 ] && note "$1: $n towns found" || echo "::warning::esordio $1: no towns came back (network?)" | tee -a $out
 done
 
