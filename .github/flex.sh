@@ -103,7 +103,13 @@ open --es flex half --es open places; shot flex-places
 open --es flex half --es freeze 200; shot flex-arriving
 # Broad daylight, the light at its strongest: Sydney, by day while it is night here (a run in the
 # evening or later; by day, Leeds above has shown it)
-adb shell run-as $PKG "sed -i 's/Leeds/Sydney/;s/England, United Kingdom/Australia/;s/53.7997/-33.8688/;s/-1.5492/151.2093/;s/53.800,-1.549/-33.869,151.209/' shared_prefs/cielo.xml" </dev/null
+adb shell am force-stop $PKG </dev/null
+adb exec-in run-as $PKG sh -c "cat > shared_prefs/cielo.xml" <<'XML'
+<?xml version='1.0' encoding='utf-8' standalone='yes' ?>
+<map>
+    <string name="places">[{&quot;id&quot;:&quot;-33.869,151.209&quot;,&quot;name&quot;:&quot;Sydney&quot;,&quot;detail&quot;:&quot;Australia&quot;,&quot;lat&quot;:-33.8688,&quot;lon&quot;:151.2093,&quot;here&quot;:false}]</string>
+</map>
+XML
 open --es flex half; shot flex-daylight; check "daylight"
 P=$(get "['rows'][1]"); set -- $P; adb shell input tap $((($1+$3)/2)) $((($2+$4)/2)) </dev/null; sleep 2; shot flex-daylight-tomorrow
 adb shell am force-stop $PKG </dev/null
