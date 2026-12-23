@@ -105,7 +105,11 @@ open --es flex half --es freeze 200; shot flex-arriving
 # Broad daylight, the light at its strongest: Sydney, by day while it is night here (a run in the
 # evening or later; by day, Leeds above has shown it)
 seed -33.869,151.209 -33.8688 151.2093 Sydney Australia
-open --es flex half; shot flex-daylight; check "daylight"
+for t in 1 2 3; do
+  open --es flex half; [ "$(rows)" -ge 7 ] && break
+  warn "Sydney's forecast didn't come (try $t): $(adb shell run-as $PKG cat files/failed.txt 2>/dev/null </dev/null)"; sleep 20
+done
+shot flex-daylight; check "daylight"
 P=$(get "['rows'][1]"); set -- $P; adb shell input tap $((($1+$3)/2)) $((($2+$4)/2)) </dev/null; sleep 2; shot flex-daylight-tomorrow
 adb shell am force-stop $PKG </dev/null
 # The cover, turned, has no room for two halves: it stays as it is

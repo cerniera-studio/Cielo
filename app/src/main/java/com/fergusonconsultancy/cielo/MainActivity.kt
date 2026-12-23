@@ -187,7 +187,10 @@ class MainActivity : Activity() {
         if (p.here && following && !force) return
         busy += p.id; push()
         runIo {
-            val f = runCatching { Weather.refresh(this, p) }.getOrNull()
+            val f = runCatching { Weather.refresh(this, p) }
+                // Debug builds only: why, for the tests to say
+                .onFailure { e -> if (BuildConfig.DEBUG) runCatching { java.io.File(filesDir, "failed.txt").writeText("${p.name}: $e at ${e.stackTrace.firstOrNull { it.className.startsWith("com.") }}") } }
+                .getOrNull()
             postUi {
                 busy -= p.id
                 if (f != null) { forecasts[p.id] = f; failed -= p.id } else failed += p.id
