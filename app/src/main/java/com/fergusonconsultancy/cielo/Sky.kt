@@ -20,6 +20,11 @@ import kotlin.math.sin
 class Light(val x: Float, val strength: Float, val reach: Float, val colour: Int) {
 
     companion object {
+        private val FLEX_AT = floatArrayOf(0f, 0.32f, 0.62f, 1f)
+        private val FLEX_FALL = floatArrayOf(1f, 0.6f, 0.2f, 0f)
+        /** From this share of the way down the upright half, the light goes out towards the crease. */
+        const val FADE = 0.55f
+
         /** The sun's elevation in degrees for a place at a moment (NOAA's low-precision formulae). */
         fun elevation(lat: Double, lon: Double, utcMillis: Long): Double {
             val d = utcMillis / 86_400_000.0 + 2440587.5 - 2451545.0
@@ -69,6 +74,36 @@ class Light(val x: Float, val strength: Float, val reach: Float, val colour: Int
             intArrayOf(alpha(colour, strength * k), alpha(colour, strength * k * 0.42f), alpha(colour, strength * k * 0.12f), 0),
             floatArrayOf(0f, 0.32f, 0.66f, 1f), Shader.TileMode.CLAMP)
         c.drawRect(left, 0f, left + w, minOf(h, r * 1.1f), paint)
+    }
+
+    // ---- half open: the upright half is all sky (Flex) ----
+    // The same reading, on a glass of its own: the place, colour and strength are still the sun's and
+    // the cloud's; only its size is the upright half's.
+
+    private fun flexR(w: Float, crease: Float) = maxOf(w, crease * 2f) * (0.45f + 0.5f * reach)
+
+    /** As strong as ivory stays easy to read over: 7:1, the Kit's rule for ink. */
+    private val flexPeak: Float by lazy {
+        var a = minOf(0.5f, strength * 2.6f)
+        while (a > 0.02f && Flex.contrast(Palette.IVORY, mix(Palette.GROUND, colour, a)) < 7.0) a -= 0.01f
+        a
+    }
+
+    fun drawFlex(c: Canvas, w: Float, crease: Float, k: Float) {
+        if (k <= 0.001f || w <= 0f || crease <= 0f) return
+        val r = flexR(w, crease); val a = flexPeak * k.coerceAtMost(1f)
+        paint.shader = RadialGradient(w * x, -r * 0.115f, r,
+            IntArray(4) { alpha(colour, a * FLEX_FALL[it]) }, FLEX_AT, Shader.TileMode.CLAMP)
+        c.drawRect(0f, 0f, w, crease, paint)
+    }
+
+    /** What lies under a word at ([px], [py]) on the upright half. */
+    fun under(px: Float, py: Float, w: Float, crease: Float): Int {
+        val r = flexR(w, crease)
+        val d = kotlin.math.hypot(px - w * x, py + r * 0.115f) / r
+        val a = Flex.along(d, FLEX_AT, FLEX_FALL) * flexPeak
+        val gone = ((py / crease - FADE) / (1f - FADE)).coerceIn(0f, 1f)
+        return mix(Palette.GROUND, colour, a * (1f - gone))
     }
 }
 
@@ -125,11 +160,13 @@ object Glyphs {
         when (sky) {
             Weather.Sky.CLEAR -> body(cx, cy)
             Weather.Sky.PARTLY -> {
-                body(cx - 0.12f * s, cy - 0.16f * s)
-                // The cloud passes in front: clear its shape before drawing its line
-                fill.shader = null; fill.color = Palette.GROUND
+                // The cloud passes in front: the sun is left out where it stands, so whatever light is
+                // behind the glyph shows through the cloud
                 val p = cloud(cx + 0.06f * s, cy + 0.08f * s, s * 0.82f)
-                c.drawPath(p, fill); c.drawPath(p, stroke)
+                c.save(); c.clipOutPath(p)
+                body(cx - 0.12f * s, cy - 0.16f * s)
+                c.restore()
+                c.drawPath(p, stroke)
             }
             Weather.Sky.CLOUD -> c.drawPath(cloud(cx, cy, s), stroke)
             Weather.Sky.FOG -> {

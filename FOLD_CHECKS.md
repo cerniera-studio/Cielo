@@ -2,6 +2,13 @@
 
 Things the emulator can't show, checked by hand on the Galaxy Z Fold 8 Ultra. Officina reads this list, and Giro walks it; tick an item there, or here.
 
+## Flex mode: half open
+
+- [ ] Main screen turned, half folded like a small laptop: the glance and tiles stand on the upright half, the curve and the week lie on the flat half, nothing on the crease <!-- giro: main turned -->
+- [ ] Opened flat again: today's usual screen comes straight back <!-- giro: main turned -->
+- [ ] Opening or closing the phone in one go: flex mode never flashes past
+- [ ] Half open, sliding along the curve on the flat half moves the big figure on the upright half <!-- giro: main turned -->
+
 ## Esordio: the first time
 
 - [ ] On a phone new to Cielo (or after clearing Cielo's storage): it asks where to look, and "Where I am" finds the right town

@@ -62,4 +62,29 @@ class TodayTest {
         assertEquals(13, f.hourAt(f.epoch(13) + 25 * 60_000L))
         assertTrue(f.hourAt(f.epoch(0) - 1) < 0)
     }
+
+    /** 23 Dec 2026: "Rain likely from 13:00" stood over "Rain 12:00–20:00". */
+    @Test fun theLineNeverStartsBeforeTheHourTheGlanceNames() {
+        val rain = IntArray(24) { when (it) { 12 -> 40; in 13..19 -> 60; else -> 5 } }
+        val mm = DoubleArray(24) { when (it) { 12 -> 0.4; in 13..19 -> 0.7; else -> 0.0 } }
+        val f = day(9, rain, mm)
+        assertEquals("Rain likely from 13:00", Weather.verdict(f))
+        assertEquals("Rain 13:00–20:00, about 5 mm", Today.line(f, Today.lead(f), Units(false, "mph")).substringBefore(" · feels"))
+    }
+
+    @Test fun aLighterSpellBeforeTheNamedHourIsNotTheLine() {
+        // A longer, lighter spell earlier on: the glance names 17:00, so the line is about that rain
+        val rain = IntArray(24) { when (it) { in 10..13 -> 35; in 17..18 -> 80; else -> 5 } }
+        val mm = DoubleArray(24) { when (it) { in 10..13 -> 0.4; in 17..18 -> 1.0; else -> 0.0 } }
+        val f = day(9, rain, mm)
+        assertEquals("Rain from 17:00", Weather.verdict(f))
+        assertEquals(17, Today.wettest(f)!!.from)
+    }
+
+    @Test fun rainingNowStillCountsFromNow() {
+        val rain = IntArray(24) { if (it in 9..14) 80 else 5 }
+        val f = day(9, rain, DoubleArray(24) { if (it in 9..14) 1.0 else 0.0 }, code = 61)
+        assertNull(Weather.likely(f))
+        assertEquals(9, Today.wettest(f)!!.from)
+    }
 }

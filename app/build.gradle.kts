@@ -82,6 +82,10 @@ android {
 
 dependencies {
     implementation(project(":kit"))
+    // Flex mode: Google's own Jetpack WindowManager, which says when the phone is half open and where
+    // the crease runs (as in Dorso)
+    implementation("androidx.window:window:1.3.0")
+    implementation("androidx.window:window-java:1.3.0")
     // Today's lead and the shared rain are tested on the JVM: gradle :app:testDebugUnitTest
     testImplementation("junit:junit:4.13.2")
     // Ieri: Weather.parse is tested on the JVM, where Android's org.json is only a stub

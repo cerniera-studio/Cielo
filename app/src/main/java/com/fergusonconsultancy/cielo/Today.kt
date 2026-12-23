@@ -54,8 +54,10 @@ object Today {
     data class Wet(val from: Int, val to: Int, val mm: Double)
 
     fun wettest(f: Forecast): Wet? {
-        // The verdict's own threshold (50%), so the line never starts earlier than the glance above it
-        val wet = rest(f).filter { wetHour(f, it) }
+        // Never earlier than the hour the glance above it names: an hour at 30% with measurable rain
+        // counts as wet here but not there, and once gave "Rain likely from 13:00" over "Rain 12:00–20:00"
+        val from = Weather.likely(f) ?: 0
+        val wet = rest(f).filter { it >= from && wetHour(f, it) }
         if (wet.isEmpty()) return null
         // The longest unbroken run (a gap of one dry hour is still the same spell)
         var best = wet.first()..wet.first(); var cur = best
