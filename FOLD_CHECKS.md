@@ -11,8 +11,8 @@ Things the emulator can't show, checked by hand on the Galaxy Z Fold 8 Ultra. Of
 
 ## Esordio: the first time
 
-- [ ] On a phone new to Cielo (or after clearing Cielo's storage): it asks where to look, and "Where I am" finds the right town
-- [ ] Searching with the keyboard up: the field and the towns found stay in view <!-- giro: cover upright, cover turned, main upright -->
+- [x] On a phone new to Cielo (or after clearing Cielo's storage): it asks where to look, and "Where I am" finds the right town
+- [x] Searching with the keyboard up: the field and the towns found stay in view <!-- giro: cover upright, cover turned, main upright -->
 - [ ] After choosing, the question clears and the first sky arrives through it without a flash
 
 ## Schiarita: the dry gap
@@ -49,5 +49,5 @@ Things the emulator can't show, checked by hand on the Galaxy Z Fold 8 Ultra. Of
 
 - [x] Cover upright: the glance, the curve and all seven days in view
 - [x] Cover turned: the glance beside the curve, nothing cut short
-- [ ] Cover turned, scrolled down: the Now tiles run the whole width in one row <!-- giro: cover turned -->
+- [x] Cover turned, scrolled down: the Now tiles run the whole width in one row <!-- giro: cover turned -->
 - [x] Main upright and main turned: two columns, the crease clear between them
