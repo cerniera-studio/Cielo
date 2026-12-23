@@ -406,12 +406,14 @@ class SkyView(context: Context) : View(context) {
         val vLines = if (f == null) wrap(statusLine(null, failedNow), ink.statement, aW, 3) else wrap(Weather.verdict(f), ink.statement, aW, 2)
         val vH = vLines.size * say * 1.22f + 10 * dp + ink.meta.textSize * 1.3f + iH + aH
         val capFull = capHeight(ink.figure)
-        val under = 26 * dp
+        // Italiana's 3, 4, 5, 7 and 9 hang below the line: the words start clear of the longest tail
+        val hang = Rect().also { ink.figure.textSize = 150 * dp; ink.figure.getTextBounds("34579", 0, 5, it) }.bottom / (150 * dp)
+        val under = 12 * dp
         val room = end - header.bottom - 4 * dp - vH
         // The figure is read from further off here, so it stands larger where the glass allows
-        val fig = (150 * dp * ((room - under) / capFull)).coerceIn(84 * dp, 218 * dp)
+        val fig = (150 * dp * ((room - under) / (capFull + hang * 150 * dp))).coerceIn(84 * dp, 218 * dp)
         // Never shorter than the glyph and the pair of temperatures beside it
-        val heroH = max(capFull * fig / (150 * dp) + under, 106 * dp)
+        val heroH = max((capFull / (150 * dp) + hang) * fig + under, 106 * dp)
         val heroTop = header.bottom + (room - heroH).coerceAtLeast(0f) * 0.4f
         val hero = RectF(aL, heroTop, aR, heroTop + heroH)
         val verdict = RectF(aL, hero.bottom + 4 * dp, aR, hero.bottom + 4 * dp + vH)
@@ -1221,7 +1223,7 @@ class SkyView(context: Context) : View(context) {
         // Fluido: today's lead shapes the day panel; another day is shown plain
         val lead = if (day == 0) leadOf(f) else Today.Lead.PLAIN
         val fr = currentFractions(f)
-        val top = r.top + 34 * dp; val bottom = r.bottom - 8 * dp
+        val top = r.top + 34 * dp; val bottom = r.bottom - (if (L.flex) 24 else 8) * dp    // half open, the low is written clear of the axis
         val xs = FloatArray(24) { r.left + r.width() * it / 23f }
         val ys = FloatArray(24) { bottom - (bottom - top) * fr[it] }
         // The climax: the line draws through the day and the sun seats at now

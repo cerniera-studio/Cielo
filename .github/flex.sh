@@ -21,7 +21,8 @@ adb exec-in run-as $PKG sh -c "cat > shared_prefs/cielo.xml" <<'XML'
     <string name="wind">mph</string>
 </map>
 XML
-shot() { adb exec-out screencap -p > shots/$1.png </dev/null; }
+# A foldable has two displays, and screencap then prints a warning ahead of the picture
+shot() { adb exec-out screencap -p </dev/null | python3 -c "import sys;b=sys.stdin.buffer.read();i=b.find(b'\\x89PNG');sys.stdout.buffer.write(b[max(i,0):])" > shots/$1.png; }
 lay() { timeout 15 adb shell run-as $PKG cat files/layout.json 2>/dev/null </dev/null; }
 get() { lay | python3 -c "import sys,json;d=json.load(sys.stdin);v=d$1;print(*v) if isinstance(v,list) else print(v)" 2>/dev/null; }
 rows() { lay | python3 -c "import sys,json;print(len(json.load(sys.stdin)['rows']))" 2>/dev/null || echo 0; }
@@ -90,7 +91,8 @@ R=$(get "['rows'][3]"); set -- $R
 adb shell input tap $((($1+$3)/2)) $((($2+$4)/2)) </dev/null; sleep 2; shot flex-another-day
 P=$(get "['plot']"); set -- $P
 adb shell input swipe $(($1+60)) $((($2+$4)/2)) $(($1+($3-$1)*2/3)) $((($2+$4)/2)) 3000 & sleep 2; shot flex-scrub; wait $!
-open --es flex half --es showers "now=9;10-11:80,16-19:80"; shot flex-showers; check "showers"
+open --es flex half --es showers "'now=9;10-11:80,16-19:80'"; shot flex-showers; check "showers"
+case "$(get "['line']")" in *ry\ 12*) note "the dry hours are named: $(get "['line']")";; *) fail "showers: expected the dry hours, got '$(get "['line']")'";; esac
 open --es landing "'Interview|Deansgate, Manchester M3 2BW|53.4794|-2.2453|180'"; sleep 3
 open --es flex half --es ieri "'-4'"; for i in $(seq 1 15); do lay | grep -q '"approdo":\[' && break; sleep 1; done; sleep 1
 shot flex-both-lines; check "yesterday and the diary line"
@@ -99,6 +101,12 @@ open --es landing none --es ieri none
 open --es flex half --es open places; shot flex-places
 # The arrival, held part way
 open --es flex half --es freeze 200; shot flex-arriving
+# Broad daylight, the light at its strongest: Sydney, by day while it is night here (a run in the
+# evening or later; by day, Leeds above has shown it)
+adb shell run-as $PKG "sed -i 's/Leeds/Sydney/;s/England, United Kingdom/Australia/;s/53.7997/-33.8688/;s/-1.5492/151.2093/;s/53.800,-1.549/-33.869,151.209/' shared_prefs/cielo.xml" </dev/null
+open --es flex half; shot flex-daylight; check "daylight"
+P=$(get "['rows'][1]"); set -- $P; adb shell input tap $((($1+$3)/2)) $((($2+$4)/2)) </dev/null; sleep 2; shot flex-daylight-tomorrow
+adb shell am force-stop $PKG </dev/null
 # The cover, turned, has no room for two halves: it stays as it is
 adb shell wm density 320; adb shell wm size 823x1920; sleep 3; open --es flex half; shot flex-cover-turned
 [ "$(get "['flex']")" = False ] && note "the turned cover stays as it is" || fail "the turned cover went into flex mode"
