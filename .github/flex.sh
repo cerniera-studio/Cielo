@@ -9,18 +9,18 @@ mkdir -p shots; out=shots/flex.txt; : > $out
 note() { echo "::notice::flex $*" | tee -a $out; }
 fail() { echo "::error::flex $*" | tee -a $out; FAIL=1; }
 warn() { echo "::warning::flex $*" | tee -a $out; }
-for i in $(seq 1 60); do [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break; sleep 2; done; sleep 30
+for i in $(seq 1 60); do [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break; sleep 2; done; sleep 45
 adb install -r "$(ls app/build/outputs/apk/debug/*.apk | head -1)"
 adb shell settings put global hide_error_dialogs 1
-adb shell am force-stop $PKG; adb shell run-as $PKG mkdir -p shared_prefs
-adb exec-in run-as $PKG sh -c "cat > shared_prefs/cielo.xml" <<'XML'
-<?xml version='1.0' encoding='utf-8' standalone='yes' ?>
-<map>
-    <string name="places">[{&quot;id&quot;:&quot;53.800,-1.549&quot;,&quot;name&quot;:&quot;Leeds&quot;,&quot;detail&quot;:&quot;England, United Kingdom&quot;,&quot;lat&quot;:53.7997,&quot;lon&quot;:-1.5492,&quot;here&quot;:false}]</string>
-    <boolean name="fahrenheit" value="false" />
-    <string name="wind">mph</string>
-</map>
-XML
+adb shell am force-stop com.google.android.apps.nexuslauncher; adb shell input keyevent KEYCODE_HOME; sleep 8
+# Home in a place, as Places saves it. A device still settling can drop the write, so it is read back
+seed() {  # id lat lon name detail
+  for t in 1 2 3 4 5 6; do
+    adb shell am force-stop $PKG </dev/null; adb shell run-as $PKG mkdir -p shared_prefs </dev/null
+    printf '%s' "<?xml version='1.0' encoding='utf-8' standalone='yes' ?><map><string name=\"places\">[{&quot;id&quot;:&quot;$1&quot;,&quot;name&quot;:&quot;$4&quot;,&quot;detail&quot;:&quot;$5&quot;,&quot;lat&quot;:$2,&quot;lon&quot;:$3,&quot;here&quot;:false}]</string><boolean name=\"fahrenheit\" value=\"false\" /><string name=\"wind\">mph</string></map>" | adb exec-in run-as $PKG sh -c "cat > shared_prefs/cielo.xml"
+    adb shell run-as $PKG cat shared_prefs/cielo.xml </dev/null | grep -q "$4" && return 0; sleep 5
+  done; fail "couldn't write $4 in"; }
+seed 53.800,-1.549 53.7997 -1.5492 Leeds "England, United Kingdom"
 # A foldable has two displays, and screencap then prints a warning ahead of the picture
 shot() { adb exec-out screencap -p </dev/null | python3 -c "import sys;b=sys.stdin.buffer.read();i=b.find(b'\\x89PNG');sys.stdout.buffer.write(b[max(i,0):])" > shots/$1.png; }
 lay() { timeout 15 adb shell run-as $PKG cat files/layout.json 2>/dev/null </dev/null; }
@@ -60,7 +60,8 @@ PY
   c=$(adb shell run-as $PKG cat files/cuts.txt 2>/dev/null </dev/null | tr -d '\r' | tr '\n' ' '); [ -n "$c" ] && fail "$1: cut short on a tile: $c"
 }
 open() { adb shell am force-stop $PKG </dev/null; adb shell run-as $PKG rm -f files/layout.json files/cuts.txt </dev/null; adb shell am start -W -n $PKG/.MainActivity "$@" >/dev/null </dev/null
-  for i in $(seq 1 20); do [ "$(rows)" -ge 7 ] && break; sleep 1; done; sleep 2; }
+  for i in $(seq 1 25); do [ "$(rows)" -ge 7 ] && break; sleep 1; done; sleep 2
+  adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS >/dev/null 2>&1 </dev/null; }
 
 # ---- a real hinge ----
 hinge() { adb emu sensor set hinge-angle0 $1 >/dev/null 2>&1; }
@@ -103,13 +104,7 @@ open --es flex half --es open places; shot flex-places
 open --es flex half --es freeze 200; shot flex-arriving
 # Broad daylight, the light at its strongest: Sydney, by day while it is night here (a run in the
 # evening or later; by day, Leeds above has shown it)
-adb shell am force-stop $PKG </dev/null
-adb exec-in run-as $PKG sh -c "cat > shared_prefs/cielo.xml" <<'XML'
-<?xml version='1.0' encoding='utf-8' standalone='yes' ?>
-<map>
-    <string name="places">[{&quot;id&quot;:&quot;-33.869,151.209&quot;,&quot;name&quot;:&quot;Sydney&quot;,&quot;detail&quot;:&quot;Australia&quot;,&quot;lat&quot;:-33.8688,&quot;lon&quot;:151.2093,&quot;here&quot;:false}]</string>
-</map>
-XML
+seed -33.869,151.209 -33.8688 151.2093 Sydney Australia
 open --es flex half; shot flex-daylight; check "daylight"
 P=$(get "['rows'][1]"); set -- $P; adb shell input tap $((($1+$3)/2)) $((($2+$4)/2)) </dev/null; sleep 2; shot flex-daylight-tomorrow
 adb shell am force-stop $PKG </dev/null
