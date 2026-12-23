@@ -41,6 +41,15 @@ it comes in from the cover's hinge edge. The day's line draws through and the su
 the one climax. A fast fold (read from the hinge sensor) plays a shorter entrance with less
 ornament. A rotation is not a fold and plays nothing.
 
+### Half open (flex mode, 23 Dec 2026)
+
+Stood half open with the crease running across, like a small laptop, Cielo splits at the hinge: the
+upright half is for reading (the sky, a larger figure, the glance, the day's most relevant tiles),
+the flat half is for the hand (the day's curve and the week, Places and Settings at the foot).
+Nothing sits on the crease and there is nothing to scroll to. The posture is read from the hinge
+(Jetpack WindowManager), never from the window's shape, and only once the phone is held there for
+about half a second. Flat, folded, or half open like a book, nothing changes. See `Flex.kt`.
+
 ## Gestures
 
 | Gesture | Does |

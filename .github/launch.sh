@@ -147,9 +147,10 @@ done
 echo "::notice::with Approdo: $(desc)"
 # The line belongs to a day (19 Dec): an event tomorrow shows on today ("tomorrow at"), on tomorrow
 # ("at"), and leaves on the fourth day. Then the turned cover scrolled to its foot: the Now tiles
-# must run the whole width, not sit under the week alone.
+# must run the whole width, not sit under the week alone. Yesterday is held equal to today: with its line
+# showing as well, the turned cover has no room for the pair and they rightly go below (Leeds, 23 Dec).
 adb shell am force-stop $PKG
-adb shell am start -W -n $PKG/.MainActivity --es landing "'Interview|Deansgate, Manchester M3 2BW|53.4794|-2.2453|1440'" >/dev/null; sleep 3
+adb shell am start -W -n $PKG/.MainActivity --es landing "'Interview|Deansgate, Manchester M3 2BW|53.4794|-2.2453|1440'" --es ieri 0 >/dev/null; sleep 3
 pick() {  # row, shot name
   read L T R B <<< "$(lay_get "['rows'][$1]")"
   adb shell input tap $(( (L+R)/2 )) $(( (T+B)/2 )); sleep 2; shot $2

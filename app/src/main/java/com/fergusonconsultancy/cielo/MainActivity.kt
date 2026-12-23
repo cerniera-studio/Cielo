@@ -23,6 +23,10 @@ import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
 import android.window.OnBackInvokedDispatcher
 import android.window.OnBackInvokedCallback
+import androidx.core.util.Consumer
+import androidx.window.java.layout.WindowInfoTrackerCallbackAdapter
+import androidx.window.layout.WindowInfoTracker
+import androidx.window.layout.WindowLayoutInfo
 
 class MainActivity : Activity() {
 
@@ -123,6 +127,11 @@ class MainActivity : Activity() {
         if (BuildConfig.DEBUG) {
             intent?.getStringExtra("aria")?.let { sky.ariaInject = Aria.parse(it) }
             Tween.freezeMs = intent?.getStringExtra("freeze")?.toFloatOrNull()
+        }
+        // Tests only, debug builds: --es flex half stands the phone half open, the crease across the
+        // middle of the glass (an ordinary emulator has no hinge; flex.sh uses one that does)
+        if (BuildConfig.DEBUG && intent?.getStringExtra("flex") == "half") sky.post {
+            flexFixed = true; sky.pose(android.graphics.RectF(0f, sky.height / 2f, sky.width.toFloat(), sky.height / 2f))
         }
         hydrate()
     }
@@ -252,10 +261,35 @@ class MainActivity : Activity() {
         super.onStart()
         if (arrived && leftAt > 0 && SystemClock.elapsedRealtime() - leftAt >= 30 * 60_000L) sky.arrive()
         leftAt = 0L
+        // Null only when Cielo opened on a crash report instead of the sky
+        if (::sky.isInitialized) tracker = WindowInfoTrackerCallbackAdapter(WindowInfoTracker.getOrCreate(this)).also {
+            it.addWindowLayoutInfoListener(this, mainExecutor, onPosture)
+        }
+    }
+
+    // ---- flex mode: the phone half open, the crease across ----
+    private var tracker: WindowInfoTrackerCallbackAdapter? = null
+    private var flexFixed = false
+    private val onPosture = Consumer<WindowLayoutInfo> { posture(it) }
+    private var posing: Runnable? = null
+
+    /**
+     * Half open, the page gathers either side of the crease; flat or closed again, it goes back at
+     * once. Going in waits a moment, since every opening and closing passes through half open.
+     */
+    private fun posture(info: WindowLayoutInfo) {
+        if (flexFixed) return
+        val at = IntArray(2).also { sky.getLocationInWindow(it) }
+        val crease = Flex.crease(info)?.let { Flex.inView(it, at[0], at[1]) }
+        posing?.let { main.removeCallbacks(it) }; posing = null
+        if (crease == null || sky.crease != null || !arrived) { sky.pose(crease); return }
+        posing = Runnable { posing = null; sky.pose(crease) }.also { main.postDelayed(it, Flex.SETTLE) }
     }
 
     override fun onStop() {
         super.onStop()
+        tracker?.removeWindowLayoutInfoListener(onPosture); tracker = null
+        posing?.let { main.removeCallbacks(it) }; posing = null
         leftAt = SystemClock.elapsedRealtime()
     }
 

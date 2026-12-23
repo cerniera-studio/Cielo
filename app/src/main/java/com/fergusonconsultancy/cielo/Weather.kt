@@ -250,11 +250,22 @@ object Weather {
             val dry = (f.now + 1 until end).firstOrNull { f.hRain[it] < 30 && !wet(f.hCode[it]) }
             return if (dry == null) "$word for the next twelve hours" else "$word easing by ${f.hourOf(dry)}"
         }
-        val likely = (f.now + 1 until end).firstOrNull { f.hRain[it] >= 50 }
+        val likely = likely(f)
         if (likely != null) return (if (f.hRain[likely] >= 70) "$word from " else "$word likely from ") + f.hourOf(likely)
         val chance = (f.now + 1 until end).firstOrNull { f.hRain[it] >= 30 }
         if (chance != null) return "A chance of showers around ${f.hourOf(chance)}"
         return if (snow) "Snow possible later" else "Dry for the next twelve hours"
+    }
+
+    /**
+     * The hour the glance names in "Rain likely from 13:00" (an index into the hours), or null when it
+     * names none: raining already, or nothing at 50% in the next twelve hours. The line under the
+     * glance starts from here too, so the two never give different hours (23 Dec 2026).
+     */
+    fun likely(f: Forecast): Int? {
+        val end = minOf(f.now + 13, f.hRain.size)
+        if (end <= f.now || (wet(f.code) && f.hRain[f.now] >= 40)) return null
+        return (f.now + 1 until end).firstOrNull { f.hRain[it] >= 50 }
     }
 
     /** The week in one line: which days are wet, which is warmest. */
