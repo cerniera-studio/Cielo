@@ -1223,7 +1223,9 @@ class SkyView(context: Context) : View(context) {
         // Fluido: today's lead shapes the day panel; another day is shown plain
         val lead = if (day == 0) leadOf(f) else Today.Lead.PLAIN
         val fr = currentFractions(f)
-        val top = r.top + 34 * dp; val bottom = r.bottom - (if (L.flex) 24 else 8) * dp    // half open, the low is written clear of the axis
+        // The low is written 18 dp under the line and the axis runs 6 dp under the plot: from 20 dp up, its
+        // figures always end 8 dp clear of the axis, wherever the low falls (25 Dec 2026: the axis struck it through)
+        val top = r.top + 34 * dp; val bottom = r.bottom - (if (L.flex) 24 else 20) * dp
         val xs = FloatArray(24) { r.left + r.width() * it / 23f }
         val ys = FloatArray(24) { bottom - (bottom - top) * fr[it] }
         // The climax: the line draws through the day and the sun seats at now
