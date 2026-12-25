@@ -179,7 +179,8 @@ object WidgetSky {
         val j = JSONObject(raw)
         if (!present(j, now)) return null
         if (fahrenheit) toFahrenheit(j)
-        CardForecast.parse(j)
+        // On the 24-hour clock, as every time in Cielo is
+        CardForecast.parse(j, hours24 = true)
     }.getOrNull()
 
     internal fun present(j: JSONObject, now: Long): Boolean {

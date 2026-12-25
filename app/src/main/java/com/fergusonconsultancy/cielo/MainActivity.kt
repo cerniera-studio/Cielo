@@ -228,6 +228,7 @@ class MainActivity : Activity() {
                 if (esordio?.opening == true) debutOver()
                 if (f != null && !arrived) { arrived = true; sky.arrive() }
                 (sheet as? PlacesSheet)?.render()
+                (sheet as? WidgetSheet)?.draw()
             }
         }
     }
@@ -576,6 +577,7 @@ class MainActivity : Activity() {
                     }
                     finish(p, moved)
                     (sheet as? PlacesSheet)?.render()
+                (sheet as? WidgetSheet)?.draw()
                 }
             }
         }

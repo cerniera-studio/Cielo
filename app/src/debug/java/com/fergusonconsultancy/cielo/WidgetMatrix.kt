@@ -39,7 +39,7 @@ class WidgetMatrix : Activity() {
         fun local(i: Int) = i - 24
         val temp = hours.map { h -> warm + 5 + 3 * Math.sin((h % 24 - 9) / 24.0 * 2 * Math.PI) }
         val rain = hours.map { wet[local(it)] ?: if (local(it) > 48 && local(it) % 24 in 12..15) 40 else 4 }
-        val code = hours.map { if ((wet[local(it)] ?: 0) >= 50) 63 else if (local(it) % 24 in 9..13) cloud else 3 }
+        val code = hours.map { if ((wet[local(it)] ?: 0) >= 50) 63 else if (local(it) % 24 in 9..13 || local(it) % 24 >= 20) cloud else 3 }
         val days = (0 until 9).map { first.plusDays(it.toLong()).toString() }
         val j = JSONObject().put("utc_offset_seconds", 0)
             .put("current", JSONObject().put("time", "%sT%02d:15".format(today, at)).put("temperature_2m", temp[24 + at]).put("apparent_temperature", temp[24 + at] - 3.4)

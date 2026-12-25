@@ -55,7 +55,7 @@ class WidgetSheet(context: Context, private val choosePlace: () -> Unit) : Sheet
     }
 
     /** The widget over a sample wallpaper, drawn by the very code that draws the real one. */
-    private fun draw() {
+    fun draw() {
         val c = context
         val d = c.resources.displayMetrics.density
         val w = 320f; val h = 292f; val m = 16f

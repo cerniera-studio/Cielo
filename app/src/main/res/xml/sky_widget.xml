@@ -11,7 +11,7 @@
     android:widgetCategory="home_screen"
     android:updatePeriodMillis="1800000"
     android:initialLayout="@layout/sky_widget"
-    android:previewImage="@mipmap/ic_launcher"
+    android:previewImage="@drawable/preview_widget"
     android:description="@string/widget_about"
     android:configure="com.fergusonconsultancy.cielo.MainActivity"
     android:widgetFeatures="reconfigurable|configuration_optional" />
