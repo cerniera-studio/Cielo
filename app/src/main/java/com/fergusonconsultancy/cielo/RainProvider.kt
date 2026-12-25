@@ -31,7 +31,7 @@ import java.util.concurrent.Future
 class RainProvider : ContentProvider() {
 
     override fun onCreate(): Boolean {
-        context?.let { Store.settle(it); RainJob.schedule(it) }
+        context?.let { Store.settle(it); if (RainJob.wanted(it)) RainJob.schedule(it) }
         return true
     }
 
@@ -86,7 +86,8 @@ class RainJob : JobService() {
     @Volatile private var task: Future<*>? = null
 
     override fun onStartJob(p: JobParameters): Boolean {
-        if (!wanted(this)) return false
+        // Nobody reads it any more: the booking goes, so the phone stops being woken for nothing
+        if (!wanted(this)) { cancel(this); return false }
         if (io.isShutdown) return false
         val home = RainProvider.home(this) ?: return false
         task = io.submit {
@@ -137,6 +138,6 @@ class RainJob : JobService() {
                 .build())
         }
 
-        fun cancel(c: Context) = runCatching { c.getSystemService(JobScheduler::class.java)?.cancel(ID) }
+        fun cancel(c: Context) = runCatching { c.getSystemService(JobScheduler::class.java)?.run { cancel(ID); cancel(ONCE) } }
     }
 }

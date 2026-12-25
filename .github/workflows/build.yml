@@ -107,6 +107,14 @@ jobs:
           grep -E "^e: |What went wrong|^> [^T]|Could not|rror:" release.log | grep -v "^> Task" | head -20 | while IFS= read -r line; do echo "::error::${line}"; done
           exit $status
 
+      # The Kit's Partenza job is Fold Widgets' to run: it must not come back into Cielo (Play audit, 25 Dec 2026)
+      - name: What the Play build declares
+        run: |
+          m=$(find app/build/intermediates -path '*merged_manifest*release*' -name AndroidManifest.xml | head -1)
+          [ -n "$m" ] || { echo "::error::no merged manifest found for the Play build"; exit 1; }
+          grep -q PartenzaJob "$m" && { echo "::error::PartenzaJob is back in Cielo's manifest"; exit 1; }
+          echo "::notice::Play build asks for: $(grep -o 'uses-permission android:name="[^"]*"' "$m" | cut -d'"' -f2 | sed 's/.*permission.//' | sort -u | paste -sd' ')"
+
       - name: Forget the upload key
         if: always()
         run: rm -f "$RUNNER_TEMP/upload.jks"

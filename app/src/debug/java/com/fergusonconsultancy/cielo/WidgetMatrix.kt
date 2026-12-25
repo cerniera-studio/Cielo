@@ -25,11 +25,17 @@ class WidgetMatrix : Activity() {
 
     override fun onCreate(saved: Bundle?) {
         super.onCreate(saved)
-        if (intent.getBooleanExtra("pin", false)) {
-            getSystemService(AppWidgetManager::class.java).requestPinAppWidget(ComponentName(this, SkyWidget::class.java), null, null)
-            return
-        }
+        if (intent.getBooleanExtra("pin", false)) return
         Thread { try { render() } catch (e: Throwable) { File(filesDir, "widget-matrix.failed").writeText(e.stackTraceToString()) }; File(filesDir, "widget-matrix.done").writeText("done"); finish() }.start()
+    }
+
+    /** Android takes the request only from an app already at the front, which it isn't yet in onCreate. */
+    private var pinned = false
+    override fun onWindowFocusChanged(has: Boolean) {
+        super.onWindowFocusChanged(has)
+        if (!has || pinned || !intent.getBooleanExtra("pin", false)) return
+        pinned = true
+        getSystemService(AppWidgetManager::class.java).requestPinAppWidget(ComponentName(this, SkyWidget::class.java), null, null)
     }
 
     /** Invented weather for a place at 09:20 today: [wet] hours, [codes] by hour, [warm] added to every temperature. */

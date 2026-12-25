@@ -216,7 +216,7 @@ object Glyphs {
         val ang = PI * (1 - k)
         val x = cx + r * cos(ang).toFloat(); val y = base - r * sin(ang).toFloat()
         val up = t in 0f..1f
-        fill.shader = null; fill.color = alpha(if (up) Palette.CHAMPAGNE else Palette.FAINT, a)
+        fill.shader = null; fill.color = alpha(if (up) Palette.CHAMPAGNE else Palette.ASLEEP, a)
         c.drawCircle(x, if (up) y else base, 4f * dp, fill)
     }
 

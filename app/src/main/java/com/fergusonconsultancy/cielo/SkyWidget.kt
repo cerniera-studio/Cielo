@@ -69,7 +69,10 @@ class SkyWidget : AppWidgetProvider() {
         fun any(c: Context) = ids(c).isNotEmpty()
 
         /** Draws every Cielo widget again, on its own thread. Nothing happens where there is none. */
-        fun refresh(c: Context) { val app = c.applicationContext; io.execute { runCatching { redraw(app) } } }
+        fun refresh(c: Context, after: () -> Unit = {}) {
+            val app = c.applicationContext
+            io.execute { try { runCatching { redraw(app) } } finally { after() } }
+        }
 
         // ---- the look and what it shows ----
         fun finish(c: Context): Finish = runCatching { Finish.valueOf(store(c).getString("finish", null)!!) }.getOrDefault(Finish.VETRO)
@@ -104,7 +107,7 @@ class SkyWidget : AppWidgetProvider() {
                     val map = LinkedHashMap<SizeF, RemoteViews>()
                     var spent = 0L
                     // The size in use first, so it is never the one that gives way
-                    WidgetSizes.withShared(listOf(now1) + list.filter { it != now1 }).forEach { (s, up) ->
+                    WidgetSizes.withShared(listOf(now1) + list.filter { it != now1 }).forEachIndexed { at, (s, up) ->
                         val isNow = up == 1f && s == now1
                         var px = Math.round(s.width * d * up); var py = Math.round(s.height * d * up)
                         // Measured by a tap at this very size, on this screen: its true pixels, so nothing is resampled
@@ -120,8 +123,9 @@ class SkyWidget : AppWidgetProvider() {
                             setImageViewBitmap(R.id.picture, pic)
                             Cornice.hang(c, this, id, s, "Cielo", Cornice.part("picture", pic, d * up * k, CorniceRules.Fit.STRETCH))
                             setContentDescription(R.id.picture, words)
-                            // Each widget's own tap, carrying its id and size: the tap's bounds measure the widget
-                            setOnClickPendingIntent(R.id.root, PendingIntent.getActivity(c, id, open(c, id, s), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
+                            // Each widget's own tap for each of its sizes: Android keeps one intent to a code, so
+                            // under a shared one every size would report the last (Play audit, 25 Dec 2026)
+                            setOnClickPendingIntent(R.id.root, PendingIntent.getActivity(c, id * 32 + at, open(c, id, s), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
                         }
                     }
                     if (map.size == 1) map.values.first() else RemoteViews(map)
@@ -224,5 +228,10 @@ object WidgetSky {
 
 /** Fold Widgets' look or the wallpaper changed: the widget follows. */
 class SkyLook : BroadcastReceiver() {
-    override fun onReceive(c: Context, i: Intent) { if (i.action == Family.CHANGED) SkyWidget.refresh(c) }
+    override fun onReceive(c: Context, i: Intent) {
+        if (i.action != Family.CHANGED) return
+        // Held until the pictures are drawn, or Android may freeze Cielo half way through them
+        val hold: PendingResult? = goAsync()
+        SkyWidget.refresh(c) { runCatching { hold?.finish() } }
+    }
 }

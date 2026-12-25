@@ -21,8 +21,12 @@ object Flex {
         .firstOrNull { it.state == FoldingFeature.State.HALF_OPENED && it.orientation == FoldingFeature.Orientation.HORIZONTAL }
         ?.let { Rect(it.bounds) }
 
-    /** Each half needs room for what it holds (dp): the glance above, the curve and seven days below. */
-    fun fits(width: Float, above: Float, below: Float) = width >= 600f && above >= 260f && below >= 335f
+    /**
+     * Each half needs room for what it holds (dp): above, the header over two rows of tiles and their label
+     * (54 + 32 + 2 x 100, and 20 clear of the crease), or the glance with both its extra lines; below, the
+     * curve and seven days.
+     */
+    fun fits(width: Float, above: Float, below: Float) = width >= 600f && above >= 306f && below >= 335f
 
     /** Tiles to a row on the upright half: three where each still gets 115dp, as on the flat screen. */
     fun across(column: Float) = if (column >= 3 * 115f + 20f) 3 else 2

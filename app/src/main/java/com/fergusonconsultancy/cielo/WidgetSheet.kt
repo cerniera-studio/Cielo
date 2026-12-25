@@ -23,8 +23,20 @@ import com.cerniera.kit.WeatherItem
  */
 @SuppressLint("ViewConstructor")
 class WidgetSheet(context: Context, private val choosePlace: () -> Unit) : Sheet(context, "Cielo's widget") {
-    private val picture = ImageView(context).apply { scaleType = ImageView.ScaleType.FIT_CENTER; adjustViewBounds = true }
+    private val picture = ImageView(context).apply {
+        scaleType = ImageView.ScaleType.FIT_CENTER; adjustViewBounds = true
+        // Its room is kept from the start, so nothing below moves when the picture lands
+        val d = context.resources.displayMetrics.density
+        setImageDrawable(android.graphics.drawable.GradientDrawable().apply { setColor(Palette.RAISED); setSize(Math.round(W * d), Math.round(H * d)) })
+        contentDescription = "Preview"
+        clipToOutline = true
+        outlineProvider = object : android.view.ViewOutlineProvider() {
+            override fun getOutline(v: android.view.View, o: android.graphics.Outline) = o.setRoundRect(0, 0, v.width, v.height, 22f * d)
+        }
+    }
     private val hosted = Family.hostInstalled(context)
+    /** Counts the previews asked for, so one overtaken by a newer choice is dropped. Stands above init, which asks for the first. */
+    @Volatile private var asked = 0
 
     init {
         with(Bits) {
@@ -54,11 +66,23 @@ class WidgetSheet(context: Context, private val choosePlace: () -> Unit) : Sheet
         }
     }
 
-    /** The widget over a sample wallpaper, drawn by the very code that draws the real one. */
+    /**
+     * The widget over a sample wallpaper, drawn by the very code that draws the real one: off the main
+     * thread, since frosting the glass takes long enough to hold up the sheet.
+     */
     fun draw() {
-        val c = context
+        val n = ++asked
+        painter.execute {
+            if (n != asked) return@execute
+            val made = runCatching { preview() }.getOrNull() ?: return@execute
+            post { if (n == asked && !closing) { picture.setImageBitmap(made.first); picture.contentDescription = "Preview. ${made.second}" } }
+        }
+    }
+
+    private fun preview(): Pair<Bitmap, String> {
+        val c = context.applicationContext
         val d = c.resources.displayMetrics.density
-        val w = 320f; val h = 292f; val m = 16f
+        val w = W; val h = H; val m = 16f
         val wall = wallpaper(Math.round(w * d), Math.round(h * d))
         val x = Math.round(m * d); val pw = wall.width - 2 * x; val ph = wall.height - 2 * x
         val home = RainProvider.home(c); val now = System.currentTimeMillis()
@@ -66,15 +90,15 @@ class WidgetSheet(context: Context, private val choosePlace: () -> Unit) : Sheet
         val look = SkyWidget.look(c)
         val (pic, words) = SkyWidget.picture(c, pw, ph, d, look.finish, look.radius.toFloat(), Ground.of(Bitmap.createBitmap(wall, x, x, pw, ph), 0, true), home?.name, fc, now)
         Canvas(wall).drawBitmap(pic, x.toFloat(), x.toFloat(), null)
-        picture.setImageBitmap(wall)
-        picture.contentDescription = "Preview. $words"
-        picture.clipToOutline = true
-        picture.outlineProvider = object : android.view.ViewOutlineProvider() {
-            override fun getOutline(v: android.view.View, o: android.graphics.Outline) = o.setRoundRect(0, 0, v.width, v.height, 22f * d)
-        }
+        return wall to words
     }
 
     companion object {
+        /** The preview's size, dp. */
+        private const val W = 320f
+        private const val H = 292f
+        private val painter = java.util.concurrent.Executors.newSingleThreadExecutor()
+
         private val PARTS = listOf(
             Triple("The next hours", "Time, sky and temperature, with the chance of rain.", setOf(WeatherItem.HOURLY)),
             Triple("The week ahead", "Each day's sky, low and high.", setOf(WeatherItem.WEEK)),

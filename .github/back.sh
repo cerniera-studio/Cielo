@@ -53,6 +53,48 @@ if ime; then
   back; if up && ! ime && shown "Use my location"; then back; up && ! shown "Use my location" && note "$V: the keyboard goes first, then Places" || fail "$V: after the keyboard, Back didn't just close Places"
   else fail "$V: with the keyboard up, Back closed more than the keyboard"; fi
 else echo "::warning::back $V: the keyboard didn't come up; skipped" | tee -a $out; fi
+# What TalkBack is given (Play audit, 25 Dec 2026): a page that scrolls, each tile's reading, Places and Settings
+adb shell wm density 320; adb shell wm size 823x1920; sleep 2
+adb shell am force-stop $PKG; adb shell am start -W -n $PKG/.MainActivity >/dev/null </dev/null; sleep 12
+look > shots/back-spoken.xml
+python3 - "$V" <<'PY' | tee -a $out
+import re,sys
+s=open('shots/back-spoken.xml',encoding='utf-8').read(); v=sys.argv[1]
+d=re.findall(r'content-desc="([^"]*)"',s); page='scrollable="true"' in s
+tiles=[x for x in d if re.match(r'(Wind|Feels like|Sunset|Sunrise|Rain|UV|Air quality|Visibility)\b.*, ',x)]
+print(f"::notice::back {v}: TalkBack has a page that scrolls ({page}) and reads: "+' | '.join(tiles) if page else f"::error::back {v}: the page doesn't offer TalkBack a scroll")
+PY
+grep -q "doesn't offer TalkBack" $out && FAIL=1
+# The tiles sit below the fold there; on the main screen they are in view, so what each says can be read
+adb shell am force-stop $PKG; adb shell wm density 280; adb shell wm size 1503x1568; sleep 2
+adb shell am start -W -n $PKG/.MainActivity >/dev/null </dev/null; sleep 12
+look > shots/back-spoken-main.xml
+t=$(grep -oE 'content-desc="(Wind|Feels like|Sunset|Sunrise|Rain today|UV|Air quality|Visibility)[^"]*, [^"]*"' shots/back-spoken-main.xml | cut -d'"' -f2 | paste -sd'|')
+# Android 13's emulator often can't be read at all on this screen (its taskbar never settles: main did the same
+# before this check, 25 Dec 2026). No reading is a warning; a page that was read with no tiles in it is a failure
+if ! grep -q "<node" shots/back-spoken-main.xml; then echo "::warning::back $V: the main screen couldn't be read; the tiles' words are not checked here" | tee -a $out
+elif [ -n "$t" ]; then note "$V: the tiles read: $t"; else fail "$V: the tiles say nothing to TalkBack: $(grep -oE 'content-desc="[^"]+"' shots/back-spoken-main.xml | cut -c1-60 | paste -sd' ' | cut -c1-600)"; fi
+# "Settings" on a widget held down: the widget's sheet, and closing it goes back to where that was asked
+adb shell am force-stop $PKG; adb shell input keyevent KEYCODE_HOME; sleep 1
+adb shell am start -W -a android.appwidget.action.APPWIDGET_CONFIGURE -n $PKG/.MainActivity --ei appWidgetId 7 >/dev/null </dev/null; sleep 6
+if opened "What it shows" || opened "WHAT IT SHOWS"; then adb exec-out screencap -p > shots/back-configure.png </dev/null; back
+  up && fail "$V: closing the widget's settings stayed in Cielo" || note "$V: the widget's settings open from the launcher and close back to it"
+else adb exec-out screencap -p > shots/back-configure.png </dev/null; fail "$V: the widget's settings didn't open from the launcher"; fi
+# A crash report kept from the last run (Play audit, 25 Dec 2026): it must show, and stay up through a turn,
+# not crash in its turn; Try again brings the sky back
+adb shell am force-stop $PKG; echo "Cielo test report" | adb shell "run-as $PKG sh -c 'mkdir -p files; cat > files/crash.txt'"
+adb shell am start -W -n $PKG/.MainActivity >/dev/null </dev/null; sleep 5
+if up && opened "Closed unexpectedly"; then
+  adb shell settings put system accelerometer_rotation 0; adb shell settings put system user_rotation 1; sleep 4; adb exec-out screencap -p > shots/back-crash.png </dev/null
+  up && shown "Closed unexpectedly" && note "$V: the crash report shows and survives a turn" || fail "$V: the crash report closed when the phone was turned"
+  adb shell settings put system user_rotation 0; sleep 3
+  b=$(look | python3 -c "
+import re,sys
+m=re.search(r'text=\"Try again\"[^>]*?bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]',sys.stdin.read())
+if m: a,b,c,d=map(int,m.groups()); print((a+c)//2,(b+d)//2)")
+  adb shell input tap $b; sleep 6
+  up && ! shown "Closed unexpectedly" && note "$V: Try again brings the sky back" || fail "$V: Try again didn't bring the sky back"
+else adb exec-out screencap -p > shots/back-crash.png </dev/null; fail "$V: the crash report didn't stay up"; fi
 adb shell am force-stop $PKG; adb shell settings put secure show_ime_with_hard_keyboard 0
 adb shell wm size reset; adb shell wm density reset
 adb logcat -d | grep -A2 "FATAL EXCEPTION" | grep -q "Process: $PKG" && fail "$V: crashed"
