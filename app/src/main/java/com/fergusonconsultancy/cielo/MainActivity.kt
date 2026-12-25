@@ -188,7 +188,7 @@ class MainActivity : Activity() {
     private var unitsDrawn: Units? = null
 
     private fun applySettings() = with(Store) {
-        sky.units = Units(fahrenheit, windUnit, sightUnit)
+        sky.units = Units(fahrenheit, windUnit)
         // The widget is in Cielo's units: a change here reaches it at once
         sky.units.let { if (unitsDrawn != null && unitsDrawn != it) SkyWidget.refresh(this@MainActivity); unitsDrawn = it }
         sky.hapticsOn = haptics

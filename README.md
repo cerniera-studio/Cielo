@@ -12,8 +12,8 @@ Android app under Bellezza Necessaria. Ferguson Consultancy Designs.
   The axis is lit between sunrise and sunset.
 - **The week:** seven days on one scale. Tap a day and the curve flows into that day's hours.
 - **Now:** wind, sun and feels-like always; rain, UV, air quality and visibility only on days
-  they matter. Settings has the units: °C or °F; mph, km/h or m/s; and km or m for visibility,
-  which is in metres under a kilometre either way.
+  they matter. Settings has the units: °C or °F; mph, km/h or m/s; visibility is a word, from Very poor to
+  Excellent (the Met Office's scale), with the distance beneath it in fog.
 - **Approdo** (10 Dec 2026): when the next diary event has a place, one line at the foot of the
   glance gives the weather there at the event's time ("Manchester at 14:00 · 9°, light rain, 70%
   chance"). The event and its place come from Partenza (hosted by Fold Widgets, through the Kit);
