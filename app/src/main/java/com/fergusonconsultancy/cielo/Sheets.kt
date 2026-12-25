@@ -320,8 +320,6 @@ class SettingsSheet(
                 body.addView(c.label("Wind"))
                 val units = listOf("mph", "kmh", "ms")
                 body.addView(c.segments(listOf("mph", "km/h", "m/s"), units.indexOf(c.windUnit).coerceAtLeast(0)) { c.windUnit = units[it]; changed() })
-                body.addView(c.label("Visibility"))
-                body.addView(c.segments(listOf("km", "m"), if (c.sightUnit == "m") 1 else 0) { c.sightUnit = if (it == 1) "m" else "km"; changed() })
                 order.at("Fluido", Tier.FAMILY)
                 body.addView(c.label("Fluido"))
                 body.addView(c.toggle("Arrange by today", "On a wet day the rain leads; on a clear one, the light. One line under the glance says why, or names the dry hours between two showers and lights them on the curve.", c.arrange) { c.arrange = it; changed() })

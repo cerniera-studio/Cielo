@@ -52,6 +52,15 @@ onespell|now=9;14-16:80||no
 steady|now=9;9-30:80||no
 dry|now=9;0-0:5||no
 LIST
+# Fog, in every shape: the tile says it in a word, whole, with the distance beneath
+for spec in "cover-portrait 823x1920 320 0" "cover-landscape 823x1920 320 1" "main-portrait 1503x1568 280 0" "main-landscape 1503x1568 280 1"; do
+  set -- $spec
+  adb shell wm density $3 </dev/null; adb shell wm size $2 </dev/null; adb shell settings put system user_rotation $4 </dev/null; sleep 2
+  open_with "now=9;0-0:5;vis=200"; shot fog-$1
+  adb shell input swipe 400 700 400 100 300 </dev/null; sleep 2; shot fog-$1-down
+done
+adb shell run-as $PKG cat files/cuts.txt 2>/dev/null </dev/null | grep "^VIS" && { echo "::error::fog: the visibility tile is cut"; FAIL=1; }
+adb shell settings put system user_rotation 0; adb shell wm density 320; adb shell wm size 823x1920; sleep 2
 # Tomorrow's curve carries the part after midnight
 open_with "now=20;21-21:80,26-27:80"
 read X Y <<< "$(lay | python3 -c "import sys,json;l,t,r,b=json.load(sys.stdin)['rows'][1];print((l+r)//2,(t+b)//2)")"

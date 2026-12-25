@@ -1616,8 +1616,10 @@ class SkyView(context: Context) : View(context) {
             }
             Tile.VIS -> {
                 val v = f.visibility ?: 0.0
-                labels = listOf("VISIBILITY"); value = units.s(v)
-                sub = listOf(if (v < 1000) "Fog" else "Mist")
+                // In a word, as the widget has it. In fog the distance stays beneath: 900 m and 100 m are
+                // both very poor, and nothing alike on the road
+                labels = listOf("VISIBILITY"); value = com.cerniera.kit.WeatherCard.sight(v)
+                sub = if (v < 1000) "${v.roundToInt()} m".let { listOf("Fog · $it", it) } else listOf("Mist")
             }
         }
         ink.label.color = alpha(Palette.MUTED, ea * (0.25f + 0.75f * k))
@@ -1628,7 +1630,12 @@ class SkyView(context: Context) : View(context) {
         // it ("4.3 mm" read "4.3..." on 21 Dec), so the figure is never cut
         val vy = r.top + 52 * dp + capHeight(ink.tile); val vRoom = r.width() - 2 * padX
         val sp = value.lastIndexOf(' ')
-        if (ink.tile.measureText(value) > vRoom && sp > 0) {
+        if (kind == Tile.VIS) {   // words, not a figure and its unit: where they don't fit, both step down together
+            val full = ink.tile.textSize
+            ink.tile.textSize = full * min(1f, vRoom / ink.tile.measureText(value))
+            c.drawText(value, r.left + padX, vy, ink.tile)
+            ink.tile.textSize = full
+        } else if (ink.tile.measureText(value) > vRoom && sp > 0) {
             val num = value.substring(0, sp); val unit = value.substring(sp + 1)
             val nw = ink.tile.measureText(num)
             c.drawText(num, r.left + padX, vy, ink.tile)

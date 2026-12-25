@@ -103,10 +103,12 @@ object Schiarita {
 
     /**
      * `--es showers "now=9;10-11:80,12-15:5,16-19:80"` gives today (and, past 23, tomorrow) those
-     * chances by the hour, with the hours not named at 5%, and sets the clock to [now].
+     * chances by the hour, with the hours not named at 5%, and sets the clock to [now]. A third part,
+     * `;vis=200`, lays fog (metres).
      */
     fun standIn(f: Forecast, spec: String): Forecast? = runCatching {
         val (clock, hours) = spec.split(';')
+        val vis = spec.substringAfter(";vis=", "").toDoubleOrNull() ?: f.visibility
         val now = clock.substringAfter("now=").trim().toInt()
         val rain = f.hRain.copyOf(); val code = f.hCode.copyOf(); val mm = f.hPrecip.copyOf()
         for (i in 0 until minOf(48, rain.size)) { rain[i] = 5; code[i] = 2; mm[i] = 0.0 }
@@ -116,7 +118,7 @@ object Schiarita {
             for (i in a..b) { rain[i] = pc.trim().toInt(); val w = rain[i] >= 50; code[i] = if (w) 61 else 2; mm[i] = if (w) 0.8 else 0.0 }
         }
         Forecast(f.fetched, f.dDate[0] + "T%02d:10".format(now), now, f.hTemp[now], f.feels, f.humidity, code[now], f.hDay[now],
-            f.wind, f.windDir, f.gusts, f.cloud, f.visibility, f.uv, f.hTime, f.hTemp, code, rain, mm, f.hDay,
+            f.wind, f.windDir, f.gusts, f.cloud, vis, f.uv, f.hTime, f.hTemp, code, rain, mm, f.hDay,
             f.dDate, f.dCode, f.dMax, f.dMin, f.dRain, f.dPrecip, f.dRise, f.dSet, f.dUv, f.aqi, f.offset, f.yTemp,
             f.dWind, f.dGust, f.dDir, f.dFeelsMax, f.dFeelsMin, f.dAqi)
     }.getOrNull()

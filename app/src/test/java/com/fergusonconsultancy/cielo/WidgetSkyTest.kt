@@ -68,9 +68,5 @@ class WidgetSkyTest {
         assertEquals("6 m/s", WidgetSky.words(Units(false, "ms"), f, 0).wind(20.0))
         val w = WidgetSky.words(Units(false, "mph"), f, 0)
         assertEquals("Clear night", w.sky(0, false)); assertEquals("Clear", w.sky(0, true))
-        assertEquals("9 km", w.sight(9000.0)); assertEquals("800 m", w.sight(800.0))
-        val m = WidgetSky.words(Units(false, "mph", "m"), f, 0)
-        assertEquals("9,000 m", m.sight(9000.0)); assertEquals("24,100 m", m.sight(24_140.0)); assertEquals("800 m", m.sight(800.0))
-        assertEquals("4.3 km", Units(false, "mph").s(4_300.0)); assertEquals("1 km", Units(false, "mph").s(1000.0)); assertEquals("1,000 m", Units(false, "mph", "m").s(1000.0))
     }
 }
