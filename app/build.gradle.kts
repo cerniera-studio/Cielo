@@ -80,6 +80,16 @@ android {
     }
 }
 
+// Google Play's Cielo is com.cerniera.cielo; the phone's (Officina's debug builds) stays
+// com.fergusonconsultancy.cielo, so its places and settings are untouched (Mechack, 25 Dec 2026:
+// "Play versions only"). The code's own package (namespace) doesn't change. The two copies are signed
+// with different keys anyway, so neither could ever update the other.
+androidComponents {
+    onVariants(selector().withBuildType("release")) { variant ->
+        variant.applicationId.set("com.cerniera.cielo")
+    }
+}
+
 dependencies {
     implementation(project(":kit"))
     // Flex mode: Google's own Jetpack WindowManager, which says when the phone is half open and where

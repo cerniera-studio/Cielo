@@ -111,6 +111,14 @@ jobs:
         if: always()
         run: rm -f "$RUNNER_TEMP/upload.jks"
 
+      # Play's Cielo is com.cerniera.cielo, Officina's stays com.fergusonconsultancy.cielo (25 Dec 2026)
+      - name: The Play name
+        run: |
+          m=$(find app/build/intermediates -path '*release*' -name AndroidManifest.xml | xargs grep -l 'package=' | head -1)
+          pkg=$(grep -o 'package="[^"]*"' "$m" | head -1 | cut -d'"' -f2)
+          if [ "$pkg" != "com.cerniera.cielo" ]; then echo "::error::the Play bundle is $pkg, not com.cerniera.cielo"; exit 1; fi
+          echo "::notice::Play bundle: $pkg"
+
       - uses: actions/upload-artifact@v4
         with:
           name: Cielo-play-bundle
