@@ -37,8 +37,8 @@ jobs:
 
       - name: Build debug APK
         run: |
-          gradle assembleDebug --no-daemon && cp "$(ls app/build/outputs/apk/debug/*.apk | head -1)" new.apk
-          git worktree add ../old 558857b && cd ../old && git submodule update --init && gradle assembleDebug --no-daemon && cp "$(ls app/build/outputs/apk/debug/*.apk | head -1)" $GITHUB_WORKSPACE/old.apk
+          python3 .github/ablog.py . && gradle assembleDebug --no-daemon && cp "$(ls app/build/outputs/apk/debug/*.apk | head -1)" new.apk
+          git worktree add ../old bf70eda && python3 .github/ablog.py ../old && cd ../old && git submodule update --init && gradle assembleDebug --no-daemon && cp "$(ls app/build/outputs/apk/debug/*.apk | head -1)" $GITHUB_WORKSPACE/old.apk
 
       - name: Enable KVM
         run: |
