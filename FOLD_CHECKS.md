@@ -40,6 +40,15 @@ Things the emulator can't show, checked by hand on the Galaxy Z Fold 8 Ultra. Of
 - [x] Choosing a day: the tiles and their heading change to that day, and settle without a jump
 - [x] Back to today: the heading reads Now again, with the readings
 
+## Cielo's widget
+
+- [ ] Added from Settings, On your home screen: it shows your own place, and the same temperature as Cielo
+- [ ] It wears Fold Widgets' finish and corners, and changes with them
+- [ ] Every line crisp, nothing cut or under a stack's dots <!-- giro: cover upright, cover turned, main upright, main turned -->
+- [ ] After a tap and a return, its glass lines up with the wallpaper around it
+- [ ] A tap opens Cielo on the place it shows
+- [ ] Left alone for a morning, it has kept up with Cielo without being opened
+
 ## The fold
 
 - [x] Unfolding, each piece comes out of the crease and nothing sits on it <!-- giro: main upright, main turned -->

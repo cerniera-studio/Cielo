@@ -98,8 +98,9 @@ class Unisono : ContentProvider() {
         /** True when a copy fetched at [fetched] is older than [maxAge] at [now] (or has no time). */
         fun stale(fetched: Long, now: Long, maxAge: Long) = fetched <= 0L || now - fetched > maxAge
 
-        /** Tells Fold Widgets the home forecast changed. Quiet when it isn't installed. */
+        /** Tells Fold Widgets and Cielo's own widget the home forecast changed. Quiet where there is neither. */
         fun tell(c: Context) {
+            SkyWidget.refresh(c)
             runCatching { c.contentResolver.notifyChange(URI, null) }
             runCatching { c.sendBroadcast(Intent(MOVED).setPackage(WIDGETS)) }
         }

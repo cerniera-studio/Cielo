@@ -6,6 +6,8 @@
 -keep class com.fergusonconsultancy.cielo.RainProvider { <init>(); }
 -keep class com.fergusonconsultancy.cielo.Unisono { <init>(); }
 -keep class com.fergusonconsultancy.cielo.RainJob { <init>(); }
+-keep class com.fergusonconsultancy.cielo.SkyWidget { <init>(); }
+-keep class com.fergusonconsultancy.cielo.SkyLook { <init>(); }
 
 # Verbose and debug logging never ships to Play. Warnings and errors stay, so a crash report still reads.
 -assumenosideeffects class android.util.Log {

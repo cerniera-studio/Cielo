@@ -2,6 +2,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Android 14 and later refuse the hourly fetch (RainJob waits for a network) without it. Granted without asking -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- Only for "Use my location", asked for when that is chosen -->
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.VIBRATE" />
@@ -54,6 +56,24 @@
             android:name=".Unisono"
             android:authorities="com.cerniera.cielo.sky"
             android:exported="true" />
+
+        <!-- Cielo's own widget: the Kit's weather card, the one Fold Widgets draws -->
+        <receiver
+            android:name=".SkyWidget"
+            android:exported="true"
+            android:label="@string/widget_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/sky_widget" />
+        </receiver>
+
+        <!-- Fold Widgets says its look or the wallpaper changed: the widget follows -->
+        <receiver android:name=".SkyLook" android:exported="true">
+            <intent-filter><action android:name="com.cerniera.LOOK_CHANGED" /></intent-filter>
+        </receiver>
 
         <service
             android:name=".RainJob"
