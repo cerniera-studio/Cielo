@@ -53,9 +53,21 @@ if ime; then
   back; if up && ! ime && shown "Use my location"; then back; up && ! shown "Use my location" && note "$V: the keyboard goes first, then Places" || fail "$V: after the keyboard, Back didn't just close Places"
   else fail "$V: with the keyboard up, Back closed more than the keyboard"; fi
 else echo "::warning::back $V: the keyboard didn't come up; skipped" | tee -a $out; fi
+# What TalkBack is given (Play audit, 25 Dec 2026): a page that scrolls, each tile's reading, Places and Settings
+adb shell wm density 320; adb shell wm size 823x1920; sleep 2
+adb shell am force-stop $PKG; adb shell am start -W -n $PKG/.MainActivity >/dev/null </dev/null; sleep 12
+look > shots/back-spoken.xml
+python3 - "$V" <<'PY' | tee -a $out
+import re,sys
+s=open('shots/back-spoken.xml',encoding='utf-8').read(); v=sys.argv[1]
+d=re.findall(r'content-desc="([^"]*)"',s); page='scrollable="true"' in s
+tiles=[x for x in d if re.match(r'(Wind|Feels like|Sunset|Sunrise|Rain|UV|Air quality|Visibility)\b.*, ',x)]
+print(f"::notice::back {v}: TalkBack has a page that scrolls ({page}) and reads: "+' | '.join(tiles) if page else f"::error::back {v}: the page doesn't offer TalkBack a scroll")
+PY
+grep -q "doesn't offer TalkBack" $out && FAIL=1
 # "Settings" on a widget held down: the widget's sheet, and closing it goes back to where that was asked
 adb shell am force-stop $PKG; adb shell input keyevent KEYCODE_HOME; sleep 1
-adb shell am start -W -a android.appwidget.action.APPWIDGET_CONFIGURE -p $PKG --ei appWidgetId 7 >/dev/null </dev/null; sleep 6
+adb shell am start -W -a android.appwidget.action.APPWIDGET_CONFIGURE -n $PKG/.MainActivity --ei appWidgetId 7 >/dev/null </dev/null; sleep 6
 if opened "What it shows" || opened "WHAT IT SHOWS"; then adb exec-out screencap -p > shots/back-configure.png </dev/null; back
   up && fail "$V: closing the widget's settings stayed in Cielo" || note "$V: the widget's settings open from the launcher and close back to it"
 else adb exec-out screencap -p > shots/back-configure.png </dev/null; fail "$V: the widget's settings didn't open from the launcher"; fi
