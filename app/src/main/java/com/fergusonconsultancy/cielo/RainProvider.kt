@@ -77,7 +77,8 @@ class RainProvider : ContentProvider() {
 
 /**
  * Keeps the home place's forecast fresh while Cielo is closed, so the rain Senso reads is never
- * stale: once an hour, only with a network, and the phone decides exactly when (battery first).
+ * stale, and Cielo's widget never old: once an hour, only with a network, and the phone decides exactly
+ * when (battery first).
  */
 class RainJob : JobService() {
     private val io = Executors.newSingleThreadExecutor()
@@ -85,7 +86,7 @@ class RainJob : JobService() {
     @Volatile private var task: Future<*>? = null
 
     override fun onStartJob(p: JobParameters): Boolean {
-        if (!with(Store) { shareRain }) return false
+        if (!wanted(this)) return false
         if (io.isShutdown) return false
         val home = RainProvider.home(this) ?: return false
         task = io.submit {
@@ -109,6 +110,22 @@ class RainJob : JobService() {
 
     companion object {
         private const val ID = 4107
+        private const val ONCE = 4108
+        /** The widget asks for a fresh forecast when Cielo's copy is older than this. */
+        private const val OLD = 45 * 60_000L
+
+        /** Someone is reading the forecast while Cielo is closed: the family's rain, or Cielo's own widget. */
+        fun wanted(c: Context) = with(Store) { c.shareRain } || SkyWidget.any(c)
+
+        /** The widget was drawn: if the forecast behind it is old, one fetch as soon as there is a network, and the hourly one booked. */
+        fun keep(c: Context) = runCatching {
+            schedule(c)
+            val home = RainProvider.home(c) ?: return@runCatching
+            if (!Unisono.stale(Weather.cached(c, home)?.fetched ?: 0L, System.currentTimeMillis(), OLD)) return@runCatching
+            val js = c.getSystemService(JobScheduler::class.java) ?: return@runCatching
+            if (js.getPendingJob(ONCE) != null) return@runCatching
+            js.schedule(JobInfo.Builder(ONCE, ComponentName(c, RainJob::class.java)).setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).build())
+        }
 
         fun schedule(c: Context) = runCatching {
             val js = c.getSystemService(JobScheduler::class.java) ?: return@runCatching

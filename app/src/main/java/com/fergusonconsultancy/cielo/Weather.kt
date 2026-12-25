@@ -301,6 +301,8 @@ object Store {
      */
     fun settle(c: Context) {
         val p = prefs(c)
+        // The rain test left Settings on 25 Dec 2026; its log goes with it
+        if (p.contains("scroscio_log")) p.edit().remove("scroscio_log").apply()
         val kept = p.all.keys
         if (Esordio.MARK in kept) return
         val owed = Esordio.owed(kept)
@@ -337,6 +339,11 @@ object Store {
     var Context.windUnit: String
         get() = prefs(this).getString("wind", null) ?: Esordio.wind(Esordio.phone())
         set(v) = prefs(this).edit().putString("wind", v).apply()
+
+    /** "km" or "m": how far one can see. Under a kilometre it is always metres, whichever is chosen. */
+    var Context.sightUnit: String
+        get() = prefs(this).getString("sight", null) ?: "km"
+        set(v) = prefs(this).edit().putString("sight", v).apply()
 
     var Context.concentrato: Boolean
         get() = prefs(this).getBoolean("concentrato", true)
@@ -382,11 +389,17 @@ object Store {
 }
 
 /** Formatting that follows the settings. */
-class Units(val fahrenheit: Boolean, val wind: String) {
+data class Units(val fahrenheit: Boolean, val wind: String, val sight: String = "km") {
     fun t(c: Double): String = if (c.isNaN()) "–" else "${(if (fahrenheit) c * 9 / 5 + 32 else c).roundToInt()}°"
     fun w(kmh: Double): String = when (wind) {
         "kmh" -> "${kmh.roundToInt()} km/h"
         "ms" -> "${(kmh / 3.6).roundToInt()} m/s"
         else -> "${(kmh * 0.621371).roundToInt()} mph"
+    }
+    /** How far one can see, for the app and its widget alike: "9 km" or "9,000 m"; "900 m" in either. */
+    fun s(m: Double): String = when {
+        m < 1000 -> "${m.roundToInt()} m"
+        sight == "m" -> "%,d m".format(Locale.UK, (m / 100).roundToInt() * 100)
+        else -> "%.1f km".format(Locale.UK, m / 1000).replace(".0 km", " km")
     }
 }

@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The widget is one picture, drawn by Cielo at the widget's own size -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <!-- Marks which widget this is, and at which size, for Collaudo (the Kit's Cornice). Shows nothing -->
+    <include layout="@layout/cornice" />
+
+    <ImageView
+        android:id="@+id/picture"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:scaleType="fitXY"
+        android:contentDescription="@string/widget_name"
+        android:src="@android:color/transparent" />
+</FrameLayout>

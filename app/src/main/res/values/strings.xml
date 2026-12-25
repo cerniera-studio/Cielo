@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Cielo</string>
+    <string name="widget_name">Cielo</string>
+    <string name="widget_about">The sky where you are, now, through the day and the week ahead. It fits any size.</string>
     <string name="more_from_cerniera_title">More from Cerniera</string>
     <string name="more_from_cerniera_detail">Explore the rest of the foldable portfolio on Google Play.</string>
     <string name="privacy_policy_title">Privacy policy</string>

@@ -1616,7 +1616,7 @@ class SkyView(context: Context) : View(context) {
             }
             Tile.VIS -> {
                 val v = f.visibility ?: 0.0
-                labels = listOf("VISIBILITY"); value = if (v >= 1000) "%.1f km".format(Locale.UK, v / 1000) else "${v.roundToInt()} m"
+                labels = listOf("VISIBILITY"); value = units.s(v)
                 sub = listOf(if (v < 1000) "Fog" else "Mist")
             }
         }

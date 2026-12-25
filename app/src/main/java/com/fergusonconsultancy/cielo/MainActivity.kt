@@ -114,10 +114,12 @@ class MainActivity : Activity() {
         applySettings()
         sky.setPage(with(Store) { page })
         if (places.isEmpty()) debut()
+        if (saved == null) fromHome(intent)
         // Tests only, debug builds: --es open places opens the Places sheet (the header is drawn,
         // so inside a pop-up window it can't be tapped by position)
         if (BuildConfig.DEBUG && intent?.getStringExtra("open") == "places") root.post { showPlaces() }
         if (BuildConfig.DEBUG && intent?.getStringExtra("open") == "settings") root.post { showSettings() }
+        if (BuildConfig.DEBUG && intent?.getStringExtra("open") == "widget") root.post { showWidget() }
         // Tests only, debug builds: --es landing "Title|Place|lat|lon|minutes" stands in for Partenza
         if (BuildConfig.DEBUG) intent?.getStringExtra("landing")?.let { Approdo.inject(this, it) }
         // Tests only, debug builds: --es ieri -4 stands in a yesterday 4° warmer than today (none clears)
@@ -161,8 +163,34 @@ class MainActivity : Activity() {
         }
     }
 
+    override fun onNewIntent(i: Intent) {
+        super.onNewIntent(i)
+        setIntent(i)
+        fromHome(i)
+    }
+
+    /**
+     * Opened from the home screen's widget: Cielo turns to the place the widget shows. Or from the launcher's
+     * own "settings" on a widget held down: what it shows and how it looks.
+     */
+    private fun fromHome(i: Intent?) {
+        if (i?.action == android.appwidget.AppWidgetManager.ACTION_APPWIDGET_CONFIGURE) {
+            val id = i.getIntExtra(android.appwidget.AppWidgetManager.EXTRA_APPWIDGET_ID, 0)
+            setResult(RESULT_OK, Intent().putExtra(android.appwidget.AppWidgetManager.EXTRA_APPWIDGET_ID, id))
+            root.post { showWidget() }
+            return
+        }
+        if (!SkyWidget.tapped(this, i) || places.isEmpty()) return
+        sheet?.close()
+        choose(places.indexOfFirst { it.here }.coerceAtLeast(0))
+    }
+
+    private var unitsDrawn: Units? = null
+
     private fun applySettings() = with(Store) {
-        sky.units = Units(fahrenheit, windUnit)
+        sky.units = Units(fahrenheit, windUnit, sightUnit)
+        // The widget is in Cielo's units: a change here reaches it at once
+        sky.units.let { if (unitsDrawn != null && unitsDrawn != it) SkyWidget.refresh(this@MainActivity); unitsDrawn = it }
         sky.hapticsOn = haptics
         sky.concentratoOn = concentrato
         sky.ariaOn = aria
@@ -170,7 +198,7 @@ class MainActivity : Activity() {
         sky.arrangeOn = arrange
         sky.ieriOn = ieri
         sky.ieriShift = Ieri.shift(this@MainActivity)
-        if (shareRain) RainJob.schedule(this@MainActivity) else RainJob.cancel(this@MainActivity)
+        if (RainJob.wanted(this@MainActivity)) RainJob.schedule(this@MainActivity) else RainJob.cancel(this@MainActivity)
         runCatching { contentResolver.notifyChange(RainProvider.URI, null) }
         sky.refreshData()
     }
@@ -200,6 +228,7 @@ class MainActivity : Activity() {
                 if (esordio?.opening == true) debutOver()
                 if (f != null && !arrived) { arrived = true; sky.arrive() }
                 (sheet as? PlacesSheet)?.render()
+                (sheet as? WidgetSheet)?.draw()
             }
         }
     }
@@ -428,12 +457,10 @@ class MainActivity : Activity() {
         with(Store) { page = i }
     }
 
+    private fun showWidget() = show(WidgetSheet(this) { showPlaces() })
+
     private fun showSettings() = show(SettingsSheet(this, BuildConfig.VERSION_NAME + " · build " + BuildConfig.BUILD, { applySettings() },
-        rain = { done ->
-            // Scroscio's test asks for the place on screen
-            val p = places.getOrNull(sky.page) ?: places.firstOrNull()
-            if (p != null) runIo { val k = Scroscio.check(this, p); postUi { done(k) } }
-        }))
+        widget = { showWidget() }))
 
     @Deprecated("Back closes a sheet first: Android 12 only, see backCloses")
     override fun onBackPressed() {
@@ -545,6 +572,7 @@ class MainActivity : Activity() {
                     }
                     finish(p, moved)
                     (sheet as? PlacesSheet)?.render()
+                (sheet as? WidgetSheet)?.draw()
                 }
             }
         }
