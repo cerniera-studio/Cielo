@@ -65,6 +65,12 @@ tiles=[x for x in d if re.match(r'(Wind|Feels like|Sunset|Sunrise|Rain|UV|Air qu
 print(f"::notice::back {v}: TalkBack has a page that scrolls ({page}) and reads: "+' | '.join(tiles) if page else f"::error::back {v}: the page doesn't offer TalkBack a scroll")
 PY
 grep -q "doesn't offer TalkBack" $out && FAIL=1
+# The tiles sit below the fold there; on the main screen they are in view, so what each says can be read
+adb shell am force-stop $PKG; adb shell wm density 280; adb shell wm size 1503x1568; sleep 2
+adb shell am start -W -n $PKG/.MainActivity >/dev/null </dev/null; sleep 12
+look > shots/back-spoken-main.xml
+t=$(grep -oE 'content-desc="(Wind|Feels like|Sunset|Sunrise|Rain today|UV|Air quality|Visibility)[^"]*, [^"]*"' shots/back-spoken-main.xml | cut -d'"' -f2 | paste -sd'|')
+[ -n "$t" ] && note "$V: the tiles read: $t" || fail "$V: the tiles say nothing to TalkBack: $(grep -oE 'content-desc="[^"]+"' shots/back-spoken-main.xml | cut -c1-60 | paste -sd' ' | cut -c1-600)"
 # "Settings" on a widget held down: the widget's sheet, and closing it goes back to where that was asked
 adb shell am force-stop $PKG; adb shell input keyevent KEYCODE_HOME; sleep 1
 adb shell am start -W -a android.appwidget.action.APPWIDGET_CONFIGURE -n $PKG/.MainActivity --ei appWidgetId 7 >/dev/null </dev/null; sleep 6
