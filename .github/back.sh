@@ -70,7 +70,10 @@ adb shell am force-stop $PKG; adb shell wm density 280; adb shell wm size 1503x1
 adb shell am start -W -n $PKG/.MainActivity >/dev/null </dev/null; sleep 12
 look > shots/back-spoken-main.xml
 t=$(grep -oE 'content-desc="(Wind|Feels like|Sunset|Sunrise|Rain today|UV|Air quality|Visibility)[^"]*, [^"]*"' shots/back-spoken-main.xml | cut -d'"' -f2 | paste -sd'|')
-[ -n "$t" ] && note "$V: the tiles read: $t" || fail "$V: the tiles say nothing to TalkBack: $(grep -oE 'content-desc="[^"]+"' shots/back-spoken-main.xml | cut -c1-60 | paste -sd' ' | cut -c1-600)"
+# Android 13's emulator often can't be read at all on this screen (its taskbar never settles: main did the same
+# before this check, 25 Dec 2026). No reading is a warning; a page that was read with no tiles in it is a failure
+if ! grep -q "<node" shots/back-spoken-main.xml; then echo "::warning::back $V: the main screen couldn't be read; the tiles' words are not checked here" | tee -a $out
+elif [ -n "$t" ]; then note "$V: the tiles read: $t"; else fail "$V: the tiles say nothing to TalkBack: $(grep -oE 'content-desc="[^"]+"' shots/back-spoken-main.xml | cut -c1-60 | paste -sd' ' | cut -c1-600)"; fi
 # "Settings" on a widget held down: the widget's sheet, and closing it goes back to where that was asked
 adb shell am force-stop $PKG; adb shell input keyevent KEYCODE_HOME; sleep 1
 adb shell am start -W -a android.appwidget.action.APPWIDGET_CONFIGURE -n $PKG/.MainActivity --ei appWidgetId 7 >/dev/null </dev/null; sleep 6
