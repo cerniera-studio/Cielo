@@ -50,6 +50,10 @@ Things the emulator can't show, checked by hand on the Galaxy Z Fold 8 Ultra. Of
 - [ ] At a large size the widget gives visibility in a word, the same word as Fold Widgets' weather
 - [ ] Left alone for a morning, it has kept up with Cielo without being opened
 
+## The day's curve
+
+- [ ] The day's low stands clear above the time line, on today and on the coming days <!-- giro: cover upright, cover turned, main upright, main turned -->
+
 ## The fold
 
 - [x] Unfolding, each piece comes out of the crease and nothing sits on it <!-- giro: main upright, main turned -->
