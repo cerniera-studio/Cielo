@@ -47,6 +47,7 @@ Things the emulator can't show, checked by hand on the Galaxy Z Fold 8 Ultra. Of
 - [ ] Every line crisp, nothing cut or under a stack's dots <!-- giro: cover upright, cover turned, main upright, main turned -->
 - [ ] After a tap and a return, its glass lines up with the wallpaper around it
 - [ ] A tap opens Cielo on the place it shows
+- [ ] Settings, Visibility on m: at a large size the widget gives visibility in metres, whole and uncut
 - [ ] Left alone for a morning, it has kept up with Cielo without being opened
 
 ## The fold

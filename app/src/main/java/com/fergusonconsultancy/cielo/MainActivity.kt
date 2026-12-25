@@ -185,12 +185,12 @@ class MainActivity : Activity() {
         choose(places.indexOfFirst { it.here }.coerceAtLeast(0))
     }
 
-    private var unitsDrawn: Pair<Boolean, String>? = null
+    private var unitsDrawn: Units? = null
 
     private fun applySettings() = with(Store) {
-        sky.units = Units(fahrenheit, windUnit)
+        sky.units = Units(fahrenheit, windUnit, sightUnit)
         // The widget is in Cielo's units: a change here reaches it at once
-        (fahrenheit to windUnit).let { if (unitsDrawn != null && unitsDrawn != it) SkyWidget.refresh(this@MainActivity); unitsDrawn = it }
+        sky.units.let { if (unitsDrawn != null && unitsDrawn != it) SkyWidget.refresh(this@MainActivity); unitsDrawn = it }
         sky.hapticsOn = haptics
         sky.concentratoOn = concentrato
         sky.ariaOn = aria
@@ -460,12 +460,7 @@ class MainActivity : Activity() {
     private fun showWidget() = show(WidgetSheet(this) { showPlaces() })
 
     private fun showSettings() = show(SettingsSheet(this, BuildConfig.VERSION_NAME + " · build " + BuildConfig.BUILD, { applySettings() },
-        widget = { showWidget() },
-        rain = { done ->
-            // Scroscio's test asks for the place on screen
-            val p = places.getOrNull(sky.page) ?: places.firstOrNull()
-            if (p != null) runIo { val k = Scroscio.check(this, p); postUi { done(k) } }
-        }))
+        widget = { showWidget() }))
 
     @Deprecated("Back closes a sheet first: Android 12 only, see backCloses")
     override fun onBackPressed() {

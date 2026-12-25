@@ -143,7 +143,7 @@ class SkyWidget : AppWidgetProvider() {
 
         /** The card at [bw] by [bh] px and density [d], and what is read aloud of it. */
         fun picture(c: Context, bw: Int, bh: Int, d: Float, finish: Finish, radius: Float, ground: Ground, place: String?, fc: CardForecast?, now: Long,
-                    units: Units = with(Store) { Units(c.fahrenheit, c.windUnit) }, on: (WeatherItem) -> Boolean = { shows(c, it) }): Pair<Bitmap, String> {
+                    units: Units = with(Store) { Units(c.fahrenheit, c.windUnit, c.sightUnit) }, on: (WeatherItem) -> Boolean = { shows(c, it) }): Pair<Bitmap, String> {
             val b = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888)
             val cv = Cornice.canvas(b).apply { scale(d, d) }
             val w = bw / d; val h = bh / d
@@ -214,10 +214,10 @@ object WidgetSky {
         j.getJSONObject("daily").run { all("temperature_2m_max"); all("temperature_2m_min") }
     }
 
-    /** Cielo's wind unit, its own way of writing how far one can see, and its own words for the sky, by night too. */
+    /** Cielo's units for the wind and for how far one can see, and its own words for the sky, by night too. */
     fun words(u: Units, fc: CardForecast, now: Long) = WeatherWords(
         wind = { u.w(it) },
-        sight = { if (it >= 1000) "%.1f km".format(java.util.Locale.UK, it / 1000).replace(".0 km", " km") else "${Math.round(it)} m" },
+        sight = { u.s(it) },
         sky = { code, day -> Weather.describe(code, day).first },
         clock = { clock(now, fc.sky?.offset ?: (java.util.TimeZone.getDefault().getOffset(now) / 1000)).substring(11, 16) },
     )

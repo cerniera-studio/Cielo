@@ -68,7 +68,7 @@ class WidgetMatrix : Activity() {
             Case("dry", "Leeds", sky(emptyMap(), 2.0, 2, 9, 24_000.0), home, Finish.OTTONE),
             // The longest that can be asked of it: a long name, words for the night, frost, km/h
             Case("night", "Kirkby Lonsdale", sky(emptyMap(), -14.0, 1, 21, 900.0), Units(false, "kmh"), Finish.CARBONIO),
-            Case("america", "San Francisco", sky(showers, 34.0, 0, 9, 16_000.0), Units(true, "ms"), Finish.AVORIO),
+            Case("america", "San Francisco", sky(showers, 34.0, 0, 9, 24_140.0), Units(true, "ms", "m"), Finish.AVORIO),
             Case("noplace", null, null, home), Case("waiting", "Leeds", null, home, Finish.CERAMICA))
         val faults = ArrayList<String>(); var drawn = 0
         val wall = Ground.flat(0xFF1B211E.toInt())
