@@ -138,16 +138,13 @@ open class Sheet(context: Context, title: String) : FrameLayout(context) {
 
     private fun settleIn() = with(Bits) {
         if (width == 0) return@with
-        // Only when something differs: setting them lays the sheet out again, even to the same place
         val lp = panel.layoutParams as LayoutParams
-        val across = if (wide) this@Sheet.width / 2 else -1; val top = edges.top + context.dp(8f).toInt()
-        if (lp.width != across || lp.topMargin != top || lp.gravity != (Gravity.BOTTOM or Gravity.END)) {
-            lp.width = across; lp.topMargin = top; lp.gravity = Gravity.BOTTOM or Gravity.END
-            panel.layoutParams = lp
-        }
+        lp.width = if (wide) width / 2 else -1
+        lp.gravity = Gravity.BOTTOM or Gravity.END
+        lp.topMargin = edges.top + context.dp(8f).toInt()
+        panel.layoutParams = lp
         val pad = context.dp(24f).toInt()
-        val l = pad + (if (wide) 0 else edges.left); val r = pad + edges.right; val b = pad + edges.bottom
-        if (body.paddingLeft != l || body.paddingRight != r || body.paddingBottom != b) body.setPadding(l, body.paddingTop, r, b)
+        body.setPadding(pad + (if (wide) 0 else edges.left), body.paddingTop, pad + edges.right, pad + edges.bottom)
     }
 
     fun open() {

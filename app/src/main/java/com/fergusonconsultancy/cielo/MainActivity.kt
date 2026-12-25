@@ -93,15 +93,12 @@ class MainActivity : Activity() {
         setContentView(root)
         root.setOnApplyWindowInsetsListener { _, insets ->
             val bars = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
-            // Android can send the same insets again and again; the page is laid out afresh only when they differ
-            val moved = sky.topInset != bars.top.toFloat() || sky.bottomInset != bars.bottom.toFloat() ||
-                sky.leftInset != bars.left.toFloat() || sky.rightInset != bars.right.toFloat()
             sky.topInset = bars.top.toFloat(); sky.bottomInset = bars.bottom.toFloat()
             sky.leftInset = bars.left.toFloat(); sky.rightInset = bars.right.toFloat()
             edges = android.graphics.Insets.of(bars.left, bars.top, bars.right, maxOf(bars.bottom, insets.getInsets(WindowInsets.Type.ime()).bottom))
             sheet?.place(wide, edges)
             esordio?.place(bars.left, bars.top, bars.right, bars.bottom, insets.getInsets(WindowInsets.Type.ime()).bottom)
-            if (moved) sky.refreshData()
+            sky.refreshData()
             insets
         }
 

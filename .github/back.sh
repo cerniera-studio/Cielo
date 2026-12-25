@@ -21,9 +21,14 @@ adb exec-in run-as $PKG sh -c "cat > shared_prefs/cielo.xml" <<'XML'
 XML
 adb shell settings put secure show_ime_with_hard_keyboard 1
 V="Android $(adb shell getprop ro.build.version.release | tr -d '\r')"
+# Android 13's emulator flips its own taskbar in and out on the main screen, several times a second (build 133 and
+# 142 alike, 25 Dec 2026), and screen reads time out there. A read given up on goes on running on the phone and
+# slows what follows, so it is stopped first; and Cielo has 10 s to leave. A Back that doesn't work never leaves
+idle() { adb shell pkill -f uiautomator >/dev/null 2>&1 </dev/null; sleep 1; }
+left() { for t in $(seq 1 20); do up || return 0; sleep 0.5; done; return 1; }
 up() { adb shell dumpsys activity activities </dev/null | grep -E "topResumedActivity|ResumedActivity:" | grep -q "$PKG"; }
 # A dump can fail while something is still moving, and would then leave the last one to be read
-look() { for t in 1 2 3 4 5 6; do adb shell rm -f /sdcard/ui.xml </dev/null; timeout 30 adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 </dev/null
+look() { for t in 1 2 3 4 5 6; do adb shell rm -f /sdcard/ui.xml </dev/null; timeout 30 adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 </dev/null || idle
   x=$(adb shell cat /sdcard/ui.xml 2>/dev/null </dev/null); [ -n "$x" ] && { echo "$x"; return; }; sleep 1; done; }
 shown() { look | grep -qF "$1"; }
 opened() { for t in 1 2 3 4 5; do shown "$1" && return 0; sleep 2; done; return 1; }
@@ -38,7 +43,7 @@ for screen in "cover 823x1920 320" "main 1503x1568 280"; do
     back; adb exec-out screencap -p > shots/back-$1-$name.png </dev/null
     if ! up; then fail "$V $1 $name: Back closed Cielo"; continue; fi
     if shown "$word"; then fail "$V $1 $name: Back left it open"; continue; fi
-    back; if up; then fail "$V $1 $name: a second Back didn't leave Cielo"; else note "$V $1 $name: Back closes the sheet, Back again leaves Cielo"; fi
+    idle; back; if ! left; then adb exec-out screencap -p > shots/back-$1-$name-second.png </dev/null; fail "$V $1 $name: a second Back didn't leave Cielo"; else note "$V $1 $name: Back closes the sheet, Back again leaves Cielo"; fi
   done
 done
 open places
