@@ -246,7 +246,7 @@ class SkyView(context: Context) : View(context) {
         val w = width.toFloat(); val hh = height.toFloat()
         val avail = hh - topInset - bottomInset
         val wide = w >= 600 * dp
-        val band = wide && avail < 560 * dp && w - leftInset - rightInset >= 700 * dp
+        val band = wide && avail < 560 * dp && w - leftInset - rightInset >= 600 * dp
         val pad = if (wide) 28 * dp else 22 * dp
         val left = leftInset + pad; val right = w - rightInset - pad
         val crease = w / 2
@@ -443,12 +443,16 @@ class SkyView(context: Context) : View(context) {
     /** The cover held sideways: the glance, the day and the week side by side, each fitted to the height. */
     private fun bandLayout(f: Forecast?, failedNow: Boolean, left: Float, right: Float, crease: Float, n: Int, kinds: List<Tile>, aH: Float = 0f, iH: Float = 0f, share: Float = 0.5f): Lay {
         val hh = height.toFloat()
-        val gutter = 30 * dp
+        // A smaller phone turned (about 600 to 730dp): the same three columns, closer together, the week's
+        // range bars shorter, and the glance's words on three lines
+        val slim = right - left < 680 * dp
+        val gutter = (if (slim) 20 else 30) * dp
         val total = right - left - 2 * gutter
-        val cW = max(330 * dp, total * 0.37f)        // the week needs its width for the range bars
+        // The week needs its width for the range bars
+        val cW = if (slim) (total - 290 * dp).coerceIn(250 * dp, 330 * dp) else max(330 * dp, total * 0.37f)
         // The glance takes half of what the week leaves when its foot holds two tiles (Rilievo), so each
         // still reads whole; otherwise the day's curve keeps the larger share
-        val aW = (total - cW) * if (kinds.isNotEmpty()) share else 0.44f
+        val aW = (total - cW) * if (slim) 0.54f else if (kinds.isNotEmpty()) share else 0.44f
         val aL = left; val aR = aL + aW
         val mL = aR + gutter; val mR = right - cW - gutter
         val bL = right - cW; val bR = right
@@ -474,7 +478,7 @@ class SkyView(context: Context) : View(context) {
         // foot of the week, the day's two most relevant tiles, headed like the rest. They come only
         // where the figure can still stand at 96dp or more; on a glass too short for both, the figure
         // keeps its room and every tile stays below the fold.
-        val vLines = if (f == null) wrap(statusLine(null, failedNow), ink.statement, aW, 3) else wrap(Weather.verdict(f), ink.statement, aW, 2)
+        val vLines = if (f == null) wrap(statusLine(null, failedNow), ink.statement, aW, 3) else wrap(Weather.verdict(f), ink.statement, aW, if (slim) 3 else 2)
         val vH = vLines.size * ink.statement.textSize * 1.22f + 10 * dp + ink.meta.textSize * 1.3f + iH + aH
         val capFull = capHeight(ink.figure)
         val heldH = 112 * dp
@@ -482,12 +486,12 @@ class SkyView(context: Context) : View(context) {
         val glanceEnd = heldBottom - heldH - 22 * dp - 12 * dp           // its heading, then a breath above it
         val holds = kinds.isNotEmpty() && (aW - 10 * dp) / 2 >= 100 * dp && glanceEnd - header.bottom - 6 * dp - 4 * dp - vH >= 96 * dp
         val roomHero = (if (holds) glanceEnd else bottom) - header.bottom - 6 * dp - 4 * dp - vH
-        val fig = (150 * dp * ((roomHero - 22 * dp) / capFull)).coerceIn(80 * dp, 150 * dp)
+        val fig = (150 * dp * ((roomHero - 22 * dp) / capFull)).coerceIn(80 * dp, (if (slim) 90 else 150) * dp)
         val heroH = max(min(capFull * fig / (150 * dp) + 22 * dp, roomHero), 96 * dp)
         val hero = RectF(aL, header.bottom + 6 * dp, aR, header.bottom + 6 * dp + heroH)
         val verdict = RectF(aL, hero.bottom + 4 * dp, aR, hero.bottom + 4 * dp + vH)
         // No room for the pair after all: the curve takes back its larger share
-        if (!holds && kinds.isNotEmpty() && share > 0.44f) return bandLayout(f, failedNow, left, right, crease, n, kinds, aH, iH, 0.44f)
+        if (!holds && kinds.isNotEmpty() && share > 0.44f && !slim) return bandLayout(f, failedNow, left, right, crease, n, kinds, aH, iH, 0.44f)
         val held = if (!holds) emptyList() else {
             val tw = (aW - 10 * dp) / 2
             listOf(RectF(aL, heldBottom - heldH, aL + tw, heldBottom), RectF(aL + tw + 10 * dp, heldBottom - heldH, aR, heldBottom))
@@ -819,11 +823,13 @@ class SkyView(context: Context) : View(context) {
             } else 0f
             if (dots > 0f && current) {
                 for (j in places.indices) {
-                    fill.color = alpha(if (j == page) Palette.CHAMPAGNE else Palette.FAINT, ea)
+                    fill.color = alpha(if (j == page) Palette.CHAMPAGNE else Palette.ASLEEP, ea)
                     c.drawCircle(chx + 22 * dp + j * 9 * dp, cy, 2.4f * dp, fill)
                 }
             }
-            val stamp = statusStamp(p, f)
+            // Never over the place's name: in a slim column the hour alone, or nothing
+            val space = r.right - (chx + 8 * dp) - 10 * dp
+            val stamp = statusStamp(p, f).let { s -> listOf(s, s.removePrefix("Updated "), s.substringAfter(" · ", "")) }.firstOrNull { ink.meta.measureText(it) <= space } ?: ""
             ink.meta.color = alpha(quiet(r.right - 40 * dp, base), ea * (0.25f + 0.75f * k))
             c.drawText(stamp, r.right - ink.meta.measureText(stamp), base, ink.meta)
             c.restoreToCount(save)
@@ -855,8 +861,14 @@ class SkyView(context: Context) : View(context) {
             fig.color = alpha(Palette.IVORY, ea)
             var size = L.fig
             fig.textSize = size
-            val room = r.width() - 110 * dp
-            while (fig.measureText(s) > room && size > 56 * dp) { size -= 6 * dp; fig.textSize = size }
+            // The day's range, under the glyph
+            val hi = units.t(f.dMax.getOrElse(day) { Double.NaN }); val lo = units.t(f.dMin.getOrElse(day) { Double.NaN })
+            // A slim column (a small phone turned): a smaller glyph, and the figure gives way to whichever is
+            // wider beside it, the glyph or the range, so the two never meet
+            val slim = r.width() < 190 * dp && !L.flex
+            val beside = max(40 * dp, ink.figures.measureText(hi) + 8 * dp + ink.meta.measureText(lo))
+            val room = r.width() - if (slim) beside + 14 * dp else 110 * dp
+            while (fig.measureText(s) + (if (slim) size * 0.14f else 0f) > room && size > (if (slim) 40 else 56) * dp) { size -= (if (slim) 2 else 6) * dp; fig.textSize = size }
             val ch = capHeight(fig)
             c.drawText(s, r.left - 4 * dp, r.top + ch, fig)
             // The degree: a fine ring at cap height, in the figure's own stroke weight. Italiana's
@@ -866,7 +878,7 @@ class SkyView(context: Context) : View(context) {
             c.drawCircle(r.left - 4 * dp + fig.measureText(s) + size * 0.03f + ring, r.top + ring + line.strokeWidth, ring, line)
             // Half open, the glyph stands beside the figure, clear of the widest the day will show, so it
             // holds still as a finger travels the hours
-            val g = (if (L.flex) 76 else 60) * dp
+            val g = (if (L.flex) 76 else if (slim) 40 else 60) * dp
             val gR = if (!L.flex) r.right else {
                 val most = (f.dayTemps(day).toList() + listOf(f.temp, f.dMax.getOrElse(day) { f.temp })).filter { !it.isNaN() }
                     .maxOfOrNull { fig.measureText(units.t(it).removeSuffix("°")) } ?: 0f
@@ -876,8 +888,6 @@ class SkyView(context: Context) : View(context) {
             val code = if (atNow) f.code else if (scrubbing) f.hCode.getOrElse(hourIdx) { f.code } else f.dCode.getOrElse(day) { f.code }
             val isDay = if (atNow) f.isDay else if (scrubbing) f.hDay.getOrElse(hourIdx) { true } else true
             Glyphs.draw(c, Weather.describe(code).second, isDay, gR - g / 2, r.top + g * 0.5f, g, dp, ea)
-            // The day's range under the glyph
-            val hi = units.t(f.dMax.getOrElse(day) { Double.NaN }); val lo = units.t(f.dMin.getOrElse(day) { Double.NaN })
             ink.figures.color = alpha(Palette.IVORY, ea); ink.meta.color = alpha(quiet(gR - g / 2, r.top + g + 22 * dp), ea)
             val yRange = r.top + g + 22 * dp
             val loW = ink.meta.measureText(lo)
@@ -1624,6 +1634,8 @@ class SkyView(context: Context) : View(context) {
                 sub = if (v < 1000) "${v.roundToInt()} m".let { listOf("Fog · $it", it) } else listOf("Mist")
             }
         }
+        // As TalkBack reads it: always the fullest wording, whatever fits on the glass
+        spoken["$d$kind"] = listOf(labels.first().lowercase(Locale.UK).replaceFirstChar { it.uppercase() }.replace("Uv", "UV"), value, sub.first()).filter { it.isNotBlank() }.joinToString(", ")
         ink.label.color = alpha(Palette.MUTED, ea * (0.25f + 0.75f * k))
         c.drawText(pick(labels, ink.label, r.width() - 2 * padX, kind), r.left + padX, r.top + 18 * dp + capHeight(ink.label), ink.label)
         ink.tile.color = alpha(Palette.IVORY, ea)
@@ -1865,6 +1877,9 @@ class SkyView(context: Context) : View(context) {
     /** How far along the header the place's name can be tapped. */
     private fun nameEnd(L: Lay) = L.header.left + (if (L.flex) L.aR - L.aL else L.header.width()) * 0.7f
 
+    /** "Back to today", at the end of the curve's own line. */
+    private fun todayBtn(L: Lay) = RectF(max(L.plot.left, L.plot.right - 140 * dp), L.curve.top - 16 * dp, L.plot.right + 12 * dp, L.curve.top + 32 * dp)
+
     private fun tap(x: Float, y: Float, L: Lay, f: Forecast?) {
         if (hit(L.header).contains(x, y) && x < nameEnd(L)) { onPlaces(); return }
         val footY = y - footShift(L, f)
@@ -1872,7 +1887,7 @@ class SkyView(context: Context) : View(context) {
         if (hit(L.settingsBtn).contains(x, footY)) { onSettings(); return }
         if (f == null) return
         // Only over the words themselves: side by side, a day of the week can sit level with them
-        if (day != 0 && y < L.curve.top + 28 * dp && y > L.curve.top - 10 * dp && x > L.plot.right - 140 * dp && x < L.plot.right + 12 * dp) { chooseDay(0, f); return }
+        if (day != 0 && todayBtn(L).contains(x, y)) { chooseDay(0, f); return }
         val row = L.rows.indexOfFirst { it.contains(x, y) }
         if (row >= 0) chooseDay(if (row == day) 0 else row, f)
     }
@@ -1904,8 +1919,9 @@ class SkyView(context: Context) : View(context) {
 
     // ---- TalkBack: the drawn controls as real, separately focusable items ----
     // The page is one drawn view, so TalkBack could only read the summary above. These virtual nodes
-    // give it the place (opens Places), Places, Settings and each day of the week, where they sit on
-    // the glass now, each with a double-tap that does what a tap does.
+    // give it the place (opens Places), the way back to today, each day of the week, each tile's reading,
+    // Places and Settings, where they sit on the glass now; a double-tap does what a tap does. The page
+    // itself scrolls for TalkBack, so what sits below the fold is reached as any list is.
 
     private val a11y by lazy { context.getSystemService(AccessibilityManager::class.java) }
     private var a11yFocused = NONE_ID
@@ -1916,7 +1932,37 @@ class SkyView(context: Context) : View(context) {
         val f = forecastOf(places[page])
         val L = layFor(page)
         val days = if (f == null) 0 else min(L.rows.size, f.days)
-        return listOf(ID_HEADER, ID_PLACES, ID_SETTINGS) + (0 until days).map { ID_DAY + it }
+        return listOfNotNull(ID_HEADER, ID_TODAY.takeIf { day != 0 && f != null }) + (0 until days).map { ID_DAY + it } +
+            (if (f == null) emptyList() else tilesOn(L, f, day).indices.map { ID_TILE + it }) + ID_PLACES + ID_SETTINGS
+    }
+
+    private fun isDay(id: Int) = id in ID_DAY until ID_TILE
+    private fun isTile(id: Int) = id >= ID_TILE
+    /** What each tile says, by day and kind, kept as it is drawn. */
+    private val spoken = HashMap<String, String>()
+
+    /** Scrolls the page by [by] px for TalkBack, at once: false where there is nothing more that way. */
+    private fun a11yScroll(by: Float): Boolean {
+        val to = (scroll + by).coerceIn(0f, maxScroll())
+        if (abs(to - scroll) < 1f) return false
+        scroller.forceFinished(true); scroll = to
+        invalidate()
+        if (a11y?.isEnabled == true) {
+            val e = AccessibilityEvent(AccessibilityEvent.TYPE_VIEW_SCROLLED)
+            e.packageName = context.packageName; e.className = "android.widget.ScrollView"
+            e.isScrollable = true; e.scrollY = scroll.toInt(); e.maxScrollY = maxScroll().toInt()
+            e.setSource(this)
+            parent?.requestSendAccessibilityEvent(this, e)
+        }
+        a11yChanged()
+        return true
+    }
+
+    /** Brings an item wholly into view when TalkBack lands on it. */
+    private fun a11yShow(id: Int): Boolean {
+        val b = a11yBounds(id) ?: return false
+        val low = b.bottom - (height - bottomInset); val high = b.top - topInset
+        return if (low > 0) a11yScroll(low + 12 * dp) else if (high < 0) a11yScroll(high - 12 * dp) else false
     }
 
     /** Where a virtual item is now, in this view's coordinates (at rest: the pull is ignored). */
@@ -1927,7 +1973,9 @@ class SkyView(context: Context) : View(context) {
             id == ID_HEADER -> RectF(L.header.left, L.header.top, nameEnd(L), L.header.bottom)
             id == ID_PLACES -> RectF(L.placesBtn).apply { offset(0f, footShift(L, f)) }
             id == ID_SETTINGS -> RectF(L.settingsBtn).apply { offset(0f, footShift(L, f)) }
-            id >= ID_DAY -> L.rows.getOrNull(id - ID_DAY)?.let { RectF(it) } ?: return null
+            id == ID_TODAY -> todayBtn(L)
+            isTile(id) -> f?.let { tilesOn(L, it, day).getOrNull(id - ID_TILE)?.second }?.let { RectF(it) } ?: return null
+            isDay(id) -> L.rows.getOrNull(id - ID_DAY)?.let { RectF(it) } ?: return null
             else -> return null
         }
         return hit(r).apply { offset(0f, -scroll) }
@@ -1939,6 +1987,8 @@ class SkyView(context: Context) : View(context) {
             id == ID_HEADER -> "${p.name}. Places"
             id == ID_PLACES -> "Places"
             id == ID_SETTINGS -> "Settings"
+            id == ID_TODAY -> "Back to today"
+            isTile(id) -> forecastOf(p)?.let { f -> tilesOn(layFor(page), f, day).getOrNull(id - ID_TILE)?.let { spoken["$day${it.first}"] } } ?: ""
             else -> {
                 val f = forecastOf(p) ?: return ""
                 val d = id - ID_DAY
@@ -1957,18 +2007,21 @@ class SkyView(context: Context) : View(context) {
         when {
             id == ID_HEADER || id == ID_PLACES -> onPlaces()
             id == ID_SETTINGS -> onSettings()
-            id >= ID_DAY && f != null -> { val d = id - ID_DAY; chooseDay(if (d == day) 0 else d, f) }
+            id == ID_TODAY && f != null -> chooseDay(0, f)
+            isDay(id) && f != null -> { val d = id - ID_DAY; chooseDay(if (d == day) 0 else d, f) }
             else -> return false
         }
         a11yEvent(id, AccessibilityEvent.TYPE_VIEW_CLICKED)
         return true
     }
 
+    private fun classOf(id: Int) = if (isTile(id)) "android.widget.TextView" else if (isDay(id)) "android.widget.RadioButton" else "android.widget.Button"
+
     private fun a11yEvent(id: Int, type: Int) {
         if (a11y?.isEnabled != true || parent == null) return
         val e = AccessibilityEvent(type)
         e.packageName = context.packageName
-        e.className = if (id >= ID_DAY) "android.widget.RadioButton" else "android.widget.Button"
+        e.className = classOf(id)
         e.text.add(a11yLabel(id))
         e.setSource(this, id)
         parent.requestSendAccessibilityEvent(this, e)
@@ -1988,26 +2041,35 @@ class SkyView(context: Context) : View(context) {
                 val info = AccessibilityNodeInfo(this@SkyView)
                 onInitializeAccessibilityNodeInfo(info)
                 a11yIds().forEach { info.addChild(this@SkyView, it) }
+                val most = maxScroll()
+                if (most > 1f) {
+                    info.className = "android.widget.ScrollView"
+                    info.isScrollable = true
+                    if (scroll < most - 1f) info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_FORWARD)
+                    if (scroll > 1f) info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_BACKWARD)
+                }
                 return info
             }
             val b = a11yBounds(id) ?: return null
             val info = AccessibilityNodeInfo(this@SkyView, id)
             info.setParent(this@SkyView)
             info.packageName = context.packageName
-            info.className = if (id >= ID_DAY) "android.widget.RadioButton" else "android.widget.Button"
+            info.className = classOf(id)
             info.contentDescription = a11yLabel(id)
             val loc = IntArray(2).also { getLocationOnScreen(it) }
             val screen = Rect(b.left.toInt() + loc[0], b.top.toInt() + loc[1], b.right.toInt() + loc[0], b.bottom.toInt() + loc[1])
             info.setBoundsInScreen(screen)
             info.isVisibleToUser = b.bottom > 0f && b.top < height
             info.isEnabled = true
-            info.isClickable = true
-            if (id >= ID_DAY) {
+            info.isClickable = !isTile(id)
+            info.isScreenReaderFocusable = true
+            info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SHOW_ON_SCREEN)
+            if (isDay(id)) {
                 info.isCheckable = true
                 info.isChecked = id - ID_DAY == day
                 info.stateDescription = if (id - ID_DAY == day) "Showing" else null
             }
-            info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_CLICK)
+            if (!isTile(id)) info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_CLICK)
             if (a11yFocused == id) {
                 info.isAccessibilityFocused = true
                 info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_CLEAR_ACCESSIBILITY_FOCUS)
@@ -2016,13 +2078,19 @@ class SkyView(context: Context) : View(context) {
         }
 
         override fun performAction(id: Int, action: Int, args: Bundle?): Boolean {
-            if (id == HOST_VIEW_ID) return performAccessibilityAction(action, args)
+            if (id == HOST_VIEW_ID) return when (action) {
+                AccessibilityNodeInfo.ACTION_SCROLL_FORWARD -> a11yScroll((height - topInset - bottomInset) * 0.8f)
+                AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD -> a11yScroll(-(height - topInset - bottomInset) * 0.8f)
+                else -> performAccessibilityAction(action, args)
+            }
+            if (action == android.R.id.accessibilityActionShowOnScreen) return a11yShow(id)
             return when (action) {
                 AccessibilityNodeInfo.ACTION_CLICK -> a11yClick(id)
                 AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS -> {
                     if (a11yFocused == id) return false
                     val was = a11yFocused
                     a11yFocused = id
+                    a11yShow(id)
                     if (was != NONE_ID) a11yEvent(was, AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUS_CLEARED)
                     a11yEvent(id, AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUSED)
                     true
@@ -2064,7 +2132,9 @@ class SkyView(context: Context) : View(context) {
         private const val ID_HEADER = 1
         private const val ID_PLACES = 2
         private const val ID_SETTINGS = 3
+        private const val ID_TODAY = 4
         private const val ID_DAY = 100
+        private const val ID_TILE = 200
         /** The glance's own words, in dp. */
         const val SAY = 19f
         /** Approdo's line under the glance, in dp. */

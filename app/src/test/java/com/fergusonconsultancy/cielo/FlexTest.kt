@@ -13,6 +13,8 @@ class FlexTest {
     @Test fun onlyAGlassWithRoomOnBothHalves() {
         assertTrue(Flex.fits(896f, 398f, 370f))     // the Fold's main screen turned, with a taskbar
         assertTrue(Flex.fits(701f, 390f, 360f))     // a narrower foldable
+        assertTrue(Flex.fits(701f, 306f, 360f))     // the least that keeps the tiles off the header
+        assertFalse(Flex.fits(701f, 305f, 360f))
         assertFalse(Flex.fits(411f, 440f, 440f))    // a flip phone, or a narrow split
         assertFalse(Flex.fits(960f, 180f, 180f))    // a short, wide glass
     }

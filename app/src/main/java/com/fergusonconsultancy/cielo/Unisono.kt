@@ -26,15 +26,20 @@ import android.os.Bundle
  * Accordo (22 Dec 2026): Sveglia reads it too, so the line under the ringing time, Mattina and
  * Diurno all speak from this one forecast, for this place.
  *
- * Unlike the rain, this carries the place, so only those two may read it ([READERS]): any other
- * caller gets an empty cursor. After every refresh Cielo tells Fold Widgets ([tell]), so a forecast
+ * Unlike the rain, this carries the place, so only those two may read it ([READERS]), known by their
+ * signing certificates too (the Kit's FamilyRules.CERTS). Google Play signs with a key of its own: when
+ * either goes there, that certificate must be added in the Kit first. Any other caller gets an empty cursor. After every refresh Cielo tells Fold Widgets ([tell]), so a forecast
  * fetched while Cielo is open reaches the widget at once.
  */
 class Unisono : ContentProvider() {
 
     override fun onCreate() = true
 
-    private fun allowed() = reads(callingPackage)
+    /** By name and by signing certificate: outside Google Play, anyone can give an app Fold Widgets' name. */
+    private fun allowed(): Boolean {
+        val c = context ?: return false
+        return reads(callingPackage) && com.cerniera.kit.Family.isKin(c, callingPackage, android.os.Binder.getCallingUid())
+    }
 
     override fun query(uri: Uri, projection: Array<out String>?, selection: String?, args: Array<out String>?, sort: String?): Cursor {
         val out = MatrixCursor(COLUMNS)
@@ -91,7 +96,7 @@ class Unisono : ContentProvider() {
         fun reads(caller: String?) = caller in READERS
         /** How long a reader's "refresh" may wait for a fetch before it is given up. */
         const val TIMEOUT_MS = 15_000L
-        private val io = java.util.concurrent.Executors.newCachedThreadPool()
+        private val io = java.util.concurrent.Executors.newFixedThreadPool(2)
         /** Fold Widgets' receiver for "Cielo's forecast moved". */
         const val MOVED = "com.cerniera.UNISONO"
 

@@ -19,7 +19,8 @@ import kotlin.math.roundToInt
  *
  * Cielo reads no calendar. Partenza (hosted by Fold Widgets) already finds the next event with a
  * place and where that place is on the map; it shares that at content://com.cerniera.partenza/landing,
- * and Cielo asks Open-Meteo for the hours there. No key, no new permission.
+ * and Cielo asks Open-Meteo for the hours there. No key, no new permission. Only the event's area is
+ * sent, a square about two kilometres across ([area]), never the address: the weather is the same.
  */
 object Approdo {
 
@@ -72,7 +73,8 @@ object Approdo {
     }
 
     private fun fetch(c: Context, l: Landing, now: Long): There? {
-        val url = "https://api.open-meteo.com/v1/forecast?latitude=${l.lat}&longitude=${l.lon}" +
+        val (lat, lon) = area(l.lat, l.lon)
+        val url = "https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon" +
             "&hourly=temperature_2m,weather_code,precipitation_probability,is_day&timeformat=unixtime&timezone=GMT&forecast_days=3"
         val conn = URL(url).openConnection() as HttpURLConnection
         conn.connectTimeout = 12_000; conn.readTimeout = 12_000
@@ -87,7 +89,7 @@ object Approdo {
         if (i < 0) return null
         fun d(k: String) = h.optJSONArray(k)?.takeIf { !it.isNull(i) }?.optDouble(i) ?: Double.NaN
         fun n(k: String) = h.optJSONArray(k)?.takeIf { !it.isNull(i) }?.optInt(i) ?: 0
-        return There(l.title, l.start, placeName(c, l), l.lat, l.lon, d("temperature_2m"), n("weather_code"), n("is_day") == 1,
+        return There(l.title, l.start, placeName(c, l, lat, lon), l.lat, l.lon, d("temperature_2m"), n("weather_code"), n("is_day") == 1,
             n("precipitation_probability"), now)
     }
 
@@ -95,10 +97,8 @@ object Approdo {
      * The town, from the map (the phone's Geocoder), or else from the diary's own words. Never the
      * county: "Greater Manchester" crowded the turned cover down to the temperature alone (10 Dec).
      */
-    private fun placeName(c: Context, l: Landing): String {
-        val town = Geo.at(c, l.lat, l.lon, 1).firstOrNull()?.locality
-        return town?.takeIf { it.isNotBlank() } ?: shortPlace(l.where)
-    }
+    private fun placeName(c: Context, l: Landing, lat: Double, lon: Double): String =
+        town(Geo.at(c, lat, lon, 5).mapNotNull { it.locality }, l.where) ?: shortPlace(l.where)
 
     private fun keep(c: Context, t: There) = Store.prefs(c).edit().putString(CACHE, JSONObject()
         .put("title", t.title).put("start", t.start).put("place", t.placeName).put("lat", t.lat).put("lon", t.lon)
@@ -111,6 +111,26 @@ object Approdo {
     }.getOrNull()
 
     // ---- pure, tested on the JVM ----
+
+    /**
+     * The middle of the square [lat], [lon] falls in, about 2.2 km a side at any latitude. Google counts
+     * a place as approximate from 3 square km (Play audit, 25 Dec 2026); this is nearer 5.
+     */
+    fun area(lat: Double, lon: Double): Pair<Double, Double> {
+        val step = 0.02
+        val la = Math.round(lat / step) * step
+        val across = step / Math.cos(Math.toRadians(la)).coerceAtLeast(0.05)
+        fun four(v: Double) = Math.round(v * 10_000) / 10_000.0
+        return four(la.coerceIn(-90.0, 90.0)) to four((Math.round(lon / across) * across).coerceIn(-180.0, 180.0))
+    }
+
+    /**
+     * The town among those the map gives for the area. By a boundary the area's middle can fall in the
+     * next town along, so one the diary itself names comes first.
+     */
+    fun town(near: List<String>, where: String): String? = near.filter { it.isNotBlank() }.let { all ->
+        all.firstOrNull { Regex("\\b${Regex.escape(it)}\\b", RegexOption.IGNORE_CASE).containsMatchIn(where) } ?: all.firstOrNull()
+    }
 
     /** The hour (index into [times], unix seconds) nearest [startMs], or -1 if the forecast doesn't reach it. */
     fun nearestHour(times: LongArray, startMs: Long): Int {

@@ -50,6 +50,13 @@ Things the emulator can't show, checked by hand on the Galaxy Z Fold 8 Ultra. Of
 - [ ] At a large size the widget gives visibility in a word, the same word as Fold Widgets' weather
 - [ ] Left alone for a morning, it has kept up with Cielo without being opened
 
+## After the Play audit (25 Dec 2026)
+
+- [ ] Settings and Places: the title stands clear below the clock and battery, on the cover and the main screen
+- [ ] With Places open, turn the phone: the sheet keeps to half the main screen, or the whole of the cover
+- [ ] With TalkBack on, swiping through the page reaches every tile, then Places and Settings, and switches say on or off
+- [ ] Hold Cielo's widget, choose its settings, then Done: the home screen comes back
+
 ## The day's curve
 
 - [ ] The day's low stands clear above the time line, on today and on the coming days <!-- giro: cover upright, cover turned, main upright, main turned -->

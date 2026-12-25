@@ -42,7 +42,10 @@ class MainActivity : Activity() {
     private var wide = false
     private var mainScreen = false
     private var sheet: Sheet? = null
-    private var bottomInset = 0
+    /** The bars, the cutout and the keyboard, in the window: every sheet stands clear of them. */
+    private var edges = android.graphics.Insets.NONE
+    /** The widget's sheet when the launcher opened it on a widget held down: closing it goes back there. */
+    private var reconfigured: Sheet? = null
     private var arrived = false
     /** Cielo with no places yet, asking where to look; null once it knows. */
     private var esordio: EsordioView? = null
@@ -51,6 +54,12 @@ class MainActivity : Activity() {
     private var pulledFor: String? = null
     /** True once the kept forecasts are read (off the main thread): until then nothing is fetched afresh. */
     private var hydrated = false
+
+    /**
+     * False only when Cielo opened on a crash report instead of the sky: Android still sends every callback,
+     * and one that reached for the page would close the report too, and Cielo with it, on every open.
+     */
+    private val made get() = ::hinge.isInitialized && ::sky.isInitialized
 
     /**
      * Work for Cielo's worker thread, dropped once the screen is gone: a forecast landing after
@@ -86,8 +95,8 @@ class MainActivity : Activity() {
             val bars = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
             sky.topInset = bars.top.toFloat(); sky.bottomInset = bars.bottom.toFloat()
             sky.leftInset = bars.left.toFloat(); sky.rightInset = bars.right.toFloat()
-            bottomInset = maxOf(bars.bottom, insets.getInsets(WindowInsets.Type.ime()).bottom)
-            sheet?.place(wide, bottomInset)
+            edges = android.graphics.Insets.of(bars.left, bars.top, bars.right, maxOf(bars.bottom, insets.getInsets(WindowInsets.Type.ime()).bottom))
+            sheet?.place(wide, edges)
             esordio?.place(bars.left, bars.top, bars.right, bars.bottom, insets.getInsets(WindowInsets.Type.ime()).bottom)
             sky.refreshData()
             insets
@@ -166,7 +175,7 @@ class MainActivity : Activity() {
     override fun onNewIntent(i: Intent) {
         super.onNewIntent(i)
         setIntent(i)
-        fromHome(i)
+        if (made) fromHome(i)
     }
 
     /**
@@ -177,7 +186,7 @@ class MainActivity : Activity() {
         if (i?.action == android.appwidget.AppWidgetManager.ACTION_APPWIDGET_CONFIGURE) {
             val id = i.getIntExtra(android.appwidget.AppWidgetManager.EXTRA_APPWIDGET_ID, 0)
             setResult(RESULT_OK, Intent().putExtra(android.appwidget.AppWidgetManager.EXTRA_APPWIDGET_ID, id))
-            root.post { showWidget() }
+            root.post { showWidget(); reconfigured = sheet }
             return
         }
         if (!SkyWidget.tapped(this, i) || places.isEmpty()) return
@@ -294,7 +303,7 @@ class MainActivity : Activity() {
         if (arrived && leftAt > 0 && SystemClock.elapsedRealtime() - leftAt >= 30 * 60_000L) sky.arrive()
         leftAt = 0L
         // Null only when Cielo opened on a crash report instead of the sky
-        if (::sky.isInitialized) tracker = WindowInfoTrackerCallbackAdapter(WindowInfoTracker.getOrCreate(this)).also {
+        if (made) tracker = WindowInfoTrackerCallbackAdapter(WindowInfoTracker.getOrCreate(this)).also {
             it.addWindowLayoutInfoListener(this, mainExecutor, onPosture)
         }
     }
@@ -327,6 +336,7 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        if (!made) return
         hinge.start()
         // Opening the app is the moment you most likely moved (Sheffield, 28 Nov 2026)
         if (System.currentTimeMillis() - lastFix > 2 * 60_000) follow()
@@ -344,6 +354,7 @@ class MainActivity : Activity() {
 
     override fun onPause() {
         super.onPause()
+        if (!made) return
         hinge.stop()
         main.removeCallbacks(ticker)
         // A fix still in flight is let go: Cielo isn't on screen to use it, and the radio can rest
@@ -353,6 +364,7 @@ class MainActivity : Activity() {
     // ---- the fold ----
     override fun onConfigurationChanged(c: Configuration) {
         super.onConfigurationChanged(c)
+        if (!made) return
         wide = c.screenWidthDp >= 600
         // A fold changes the screen itself, not just which way up it is or how much of it Cielo
         // has: split screen or a pop-up window on the main screen is not a fold (Kit PR #7)
@@ -362,6 +374,7 @@ class MainActivity : Activity() {
             sheet?.close()
             sky.folded(open = nowMain, speed = hinge.speed(opening = nowMain))
         }
+        sheet?.place(wide, edges)
         sky.refreshData()
     }
 
@@ -374,9 +387,10 @@ class MainActivity : Activity() {
             letBackGo()
             if (sheet === s) sheet = null
             if (locating === s) locating = null
+            if (reconfigured === s) { reconfigured = null; finish() }
         }
         root.addView(s, FrameLayout.LayoutParams(-1, -1))
-        s.post { s.place(wide, bottomInset); s.open() }
+        s.post { s.place(wide, edges); s.open() }
     }
 
     // ---- Esordio: the first time, with nowhere to look yet ----
@@ -457,7 +471,7 @@ class MainActivity : Activity() {
         with(Store) { page = i }
     }
 
-    private fun showWidget() = show(WidgetSheet(this) { showPlaces() })
+    private fun showWidget() = show(WidgetSheet(this) { reconfigured = null; showPlaces() })
 
     private fun showSettings() = show(SettingsSheet(this, BuildConfig.VERSION_NAME + " · build " + BuildConfig.BUILD, { applySettings() },
         widget = { showWidget() }))
@@ -494,7 +508,8 @@ class MainActivity : Activity() {
             !shouldShowRequestPermissionRationale(Manifest.permission.ACCESS_COARSE_LOCATION) ->
                 ps.say("Location is off for Cielo. Search for the place instead, or allow location for Cielo in the phone's settings.",
                     "Open app settings") { openAppSettings() }
-            else -> ps.say("Location is off for Cielo. Search for the place instead, or allow location in the phone's settings.")
+            // Refused once: Android will ask again, so the way back is the words just tapped
+            else -> ps.say("Cielo wasn't given your location. Search for the town instead, or tap “${if (ps is EsordioView) "Where I am" else "Use my location"}” to be asked again.")
         }
     }
 

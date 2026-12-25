@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Android 14 and later refuse the hourly fetch (RainJob waits for a network) without it. Granted without asking -->
@@ -42,6 +43,10 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- "Settings" on a widget held down: what it shows and how it looks -->
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
         </activity>
 
         <!-- Fluido: the next rain, shared with the family's apps (Senso in the Kit). Times and chances only,
@@ -74,6 +79,10 @@
         <receiver android:name=".SkyLook" android:exported="true">
             <intent-filter><action android:name="com.cerniera.LOOK_CHANGED" /></intent-filter>
         </receiver>
+
+        <!-- Partenza is hosted by Fold Widgets. Its job comes with the Kit and Cielo never books it: left out,
+             so the calendar and travel code behind it leaves the Play build too -->
+        <service android:name="com.cerniera.kit.PartenzaJob" tools:node="remove" />
 
         <service
             android:name=".RainJob"

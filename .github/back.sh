@@ -53,6 +53,27 @@ if ime; then
   back; if up && ! ime && shown "Use my location"; then back; up && ! shown "Use my location" && note "$V: the keyboard goes first, then Places" || fail "$V: after the keyboard, Back didn't just close Places"
   else fail "$V: with the keyboard up, Back closed more than the keyboard"; fi
 else echo "::warning::back $V: the keyboard didn't come up; skipped" | tee -a $out; fi
+# "Settings" on a widget held down: the widget's sheet, and closing it goes back to where that was asked
+adb shell am force-stop $PKG; adb shell input keyevent KEYCODE_HOME; sleep 1
+adb shell am start -W -a android.appwidget.action.APPWIDGET_CONFIGURE -p $PKG --ei appWidgetId 7 >/dev/null </dev/null; sleep 6
+if opened "What it shows" || opened "WHAT IT SHOWS"; then adb exec-out screencap -p > shots/back-configure.png </dev/null; back
+  up && fail "$V: closing the widget's settings stayed in Cielo" || note "$V: the widget's settings open from the launcher and close back to it"
+else adb exec-out screencap -p > shots/back-configure.png </dev/null; fail "$V: the widget's settings didn't open from the launcher"; fi
+# A crash report kept from the last run (Play audit, 25 Dec 2026): it must show, and stay up through a turn,
+# not crash in its turn; Try again brings the sky back
+adb shell am force-stop $PKG; echo "Cielo test report" | adb shell "run-as $PKG sh -c 'mkdir -p files; cat > files/crash.txt'"
+adb shell am start -W -n $PKG/.MainActivity >/dev/null </dev/null; sleep 5
+if up && opened "Closed unexpectedly"; then
+  adb shell settings put system accelerometer_rotation 0; adb shell settings put system user_rotation 1; sleep 4; adb exec-out screencap -p > shots/back-crash.png </dev/null
+  up && shown "Closed unexpectedly" && note "$V: the crash report shows and survives a turn" || fail "$V: the crash report closed when the phone was turned"
+  adb shell settings put system user_rotation 0; sleep 3
+  b=$(look | python3 -c "
+import re,sys
+m=re.search(r'text=\"Try again\"[^>]*?bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]',sys.stdin.read())
+if m: a,b,c,d=map(int,m.groups()); print((a+c)//2,(b+d)//2)")
+  adb shell input tap $b; sleep 6
+  up && ! shown "Closed unexpectedly" && note "$V: Try again brings the sky back" || fail "$V: Try again didn't bring the sky back"
+else adb exec-out screencap -p > shots/back-crash.png </dev/null; fail "$V: the crash report didn't stay up"; fi
 adb shell am force-stop $PKG; adb shell settings put secure show_ime_with_hard_keyboard 0
 adb shell wm size reset; adb shell wm density reset
 adb logcat -d | grep -A2 "FATAL EXCEPTION" | grep -q "Process: $PKG" && fail "$V: crashed"

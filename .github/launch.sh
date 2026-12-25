@@ -121,6 +121,9 @@ shape 20c-cover-landscape-narrow 823x1700 320 1
 shape 21-main-portrait 1503x1568 280 0
 shape 22-main-landscape 1503x1568 280 1
 shape 23-short-portrait 1080x1920 420 0
+# Small phones turned (Play audit, 25 Dec 2026): 640 and 700 x 360 dp. The same three columns, nothing meeting
+shape 23b-small-phone-turned 720x1280 320 1
+shape 23c-phone-turned 720x1400 320 1
 # Approdo: a diary event in Manchester in three hours stands in for Partenza (debug builds only).
 # The line sits at the foot of the glance in every shape, and the whole week stays in view.
 # The device's shell reads the extra again: single quotes inside keep its spaces and bars whole

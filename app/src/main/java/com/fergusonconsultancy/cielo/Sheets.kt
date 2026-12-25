@@ -51,7 +51,7 @@ object Bits {
         if (detail.isNotEmpty()) text.addView(c.words(detail, 12.5f, Palette.MUTED, 500).apply { setPadding(0, c.dp(4f).toInt(), 0, 0) })
         r.addView(text, LinearLayout.LayoutParams(0, -2, 1f))
         if (action != null) r.addView(c.words(action, 14f, if (onTap == null) Palette.CHAMPAGNE else Palette.MUTED, 600).apply {
-            setPadding(c.dp(16f).toInt(), c.dp(14f).toInt(), 0, c.dp(14f).toInt())
+            setPadding(c.dp(16f).toInt(), c.dp(14f).toInt(), 0, c.dp(14f).toInt()); minHeight = c.dp(48f).toInt(); gravity = Gravity.CENTER_VERTICAL
             setOnClickListener { (onAction ?: onTap)?.invoke() }
         })
         if (onTap != null) r.setOnClickListener { onTap() } else if (onAction != null) r.setOnClickListener { onAction() }
@@ -103,11 +103,12 @@ open class Sheet(context: Context, title: String) : FrameLayout(context) {
             panel.isClickable = true
             scroll = ScrollView(context).apply { isVerticalScrollBarEnabled = false; isFillViewport = false }
             val pad = context.dp(24f).toInt()
-            body.setPadding(pad, pad, pad, pad)
+            body.setPadding(pad, context.dp(TOP).toInt(), pad, pad)
             val head = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
             head.addView(context.words(title, 22f, Palette.IVORY, 600), LinearLayout.LayoutParams(0, -2, 1f))
             head.addView(context.words("Done", 15f, Palette.CHAMPAGNE, 600).apply {
-                setPadding(pad / 2, pad / 3, 0, pad / 3); setOnClickListener { close() }
+                setPadding(pad / 2, 0, 0, 0); minHeight = context.dp(48f).toInt(); minWidth = context.dp(48f).toInt()
+                gravity = Gravity.CENTER_VERTICAL or Gravity.END; setOnClickListener { close() }
             })
             body.addView(head)
             scroll.addView(body)
@@ -117,18 +118,33 @@ open class Sheet(context: Context, title: String) : FrameLayout(context) {
                 contentDescription = "Close"
                 setOnClickListener { close() }
                 addView(View(context).apply { background = GradientDrawable().apply { setColor(Palette.HAIRLINE); cornerRadius = context.dp(2f) } },
-                    LayoutParams(context.dp(36f).toInt(), context.dp(4f).toInt(), Gravity.CENTER))
-            }, LayoutParams(-1, context.dp(22f).toInt(), Gravity.TOP))
+                    LayoutParams(context.dp(36f).toInt(), context.dp(4f).toInt(), Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = context.dp(9f).toInt() })
+            }, LayoutParams(context.dp(96f).toInt(), context.dp(48f).toInt(), Gravity.TOP or Gravity.CENTER_HORIZONTAL))
             addView(panel, LayoutParams(-1, -2, Gravity.BOTTOM))
         }
     }
 
-    fun place(wide: Boolean, bottomInset: Int) {
+    private var wide = false
+    private var edges = android.graphics.Insets.NONE
+
+    /**
+     * Where the sheet stands: its top never under the clock and the battery, and its words clear of the
+     * camera's cutout and the navigation bar at either side ([edges], with the keyboard in the bottom).
+     */
+    fun place(wide: Boolean, edges: android.graphics.Insets) { this.wide = wide; this.edges = edges; settleIn() }
+
+    /** Turned or resized while it is up: its width is half of the glass there is now, not of the one there was. */
+    override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) { super.onSizeChanged(w, h, ow, oh); post { settleIn() } }
+
+    private fun settleIn() = with(Bits) {
+        if (width == 0) return@with
         val lp = panel.layoutParams as LayoutParams
         lp.width = if (wide) width / 2 else -1
         lp.gravity = Gravity.BOTTOM or Gravity.END
+        lp.topMargin = edges.top + context.dp(8f).toInt()
         panel.layoutParams = lp
-        body.setPadding(body.paddingLeft, body.paddingTop, body.paddingRight, Bits.run { context.dp(24f).toInt() } + bottomInset)
+        val pad = context.dp(24f).toInt()
+        body.setPadding(pad + (if (wide) 0 else edges.left), body.paddingTop, pad + edges.right, pad + edges.bottom)
     }
 
     fun open() {
@@ -147,6 +163,11 @@ open class Sheet(context: Context, title: String) : FrameLayout(context) {
             (parent as? ViewGroup)?.removeView(this); onClosed()
         }.start()
         scrim.animate().alpha(0f).setDuration(240).start()
+    }
+
+    private companion object {
+        /** Above the title, dp: with its 48 dp row, the title stands where it always has. */
+        const val TOP = 17f
     }
 
     protected fun hideKeyboard() {
@@ -275,8 +296,13 @@ class PlacesSheet(
             body.addView(towns.note)
             body.addView(towns.noteAction, LinearLayout.LayoutParams(-2, -2))
             body.addView(towns.results)
-            body.addView(c.words("Use my location", 15f, Palette.CHAMPAGNE, 600).apply {
+            body.addView(LinearLayout(c).apply {
+                orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_VERTICAL
+                minimumHeight = c.dp(48f).toInt()
                 setPadding(0, c.dp(20f).toInt(), 0, c.dp(6f).toInt())
+                contentDescription = "Use my location. $NEAR"
+                addView(c.words("Use my location", 15f, Palette.CHAMPAGNE, 600))
+                addView(c.words(NEAR, 12.5f, Palette.MUTED, 500).apply { setPadding(0, c.dp(4f).toInt(), 0, 0); setLineSpacing(0f, 1.2f) })
                 setOnClickListener { locate() }
             })
             body.addView(c.label("Saved"))
@@ -286,6 +312,8 @@ class PlacesSheet(
     }
 
     private fun found(p: Place) { add(p); towns.clear(); hideKeyboard() }
+
+    private companion object { const val NEAR = "Your approximate area only, for the forecast there." }
 
     override fun render() {
         saved.removeAllViews()
@@ -337,7 +365,7 @@ class SettingsSheet(
                 body.addView(c.toggle("Haptics", "A tick for each hour under your finger, a softer one at the edges of a dry spell, a tap when a pull will refresh, and a click as the sun seats.", c.haptics) { c.haptics = it; changed() })
                 body.addView(c.toggle("Pull sound", "A soft note when a pull will refresh, and a lower one when the forecast lands. Silent when the phone is.", c.pullSound) { c.pullSound = it; changed() })
                 order.at("Credits", Tier.NOTES)
-                body.addView(c.words("Weather data by Open-Meteo.com, licensed CC BY 4.0. Places are kept on this phone and nothing else is sent anywhere.", 12.5f, Palette.FAINT, 450).apply {
+                body.addView(c.words("Weather data by Open-Meteo.com, licensed CC BY 4.0. Your places are kept on this phone. Where they are goes to Open-Meteo for the forecast. To name a town, Cielo asks your phone's map service about your approximate area. Approdo sends both your next event's area, never its address.", 12.5f, Palette.FAINT, 450).apply {
                     setPadding(0, c.dp(30f).toInt(), 0, 0); setLineSpacing(0f, 1.25f)
                 })
                 body.addView(c.words("Cielo $version · Cerniera", 12.5f, Palette.FAINT, 450).apply { setPadding(0, c.dp(8f).toInt(), 0, 0) })

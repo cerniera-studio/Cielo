@@ -14,7 +14,8 @@ import com.cerniera.kit.Kit
  * green-black, ivory ink, champagne for what is chosen. Cielo always draws in the Visconti (night)
  * tokens, because its own sky sets the light. Two colours are Cielo's own, and a need put each
  * here: rain has to read apart from temperature at a glance, so water is a cool acqua and nothing
- * else in the app is blue; FAINT is the quietest print, for the credits.
+ * else in the app is blue; FAINT is the quietest print, for the credits: it still
+ * reads at 4.5:1 on every surface (25 Dec 2026). ASLEEP is for small drawn marks that are not lit, never words.
  */
 object Palette {
     val GROUND get() = Kit.GROUND
@@ -25,7 +26,8 @@ object Palette {
     val MUTED get() = Kit.MUTED
     val CHAMPAGNE get() = Kit.CHAMPAGNE
     val ROSSO get() = Kit.ROSSO
-    const val FAINT = 0xFF5E6862.toInt()
+    const val FAINT = 0xFF858F89.toInt()
+    const val ASLEEP = 0xFF5E6862.toInt()
     const val ACQUA = 0xFF8FB3C9.toInt()
 }
 
