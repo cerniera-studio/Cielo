@@ -134,7 +134,14 @@ for spec in "53.820,-1.530|Leeds|leeds" "53.829,-1.538|Leeds|chapel-allerton" "5
   adb shell am start -W -n $PKG/.MainActivity >/dev/null </dev/null
   for i in 1 2 3 4 5 6 7 8 9 10 11 12; do adb shell cmd location providers set-test-provider-location fused --location $at --accuracy 800 </dev/null; sleep 1; prefs | grep -q "name&quot;:&quot;West Yorkshire" || break; done
   sleep 2; shot "place-$tag"; got=$(prefs | grep -o 'name&quot;:&quot;[^&]*' | head -1 | sed 's/.*;//')
-  if [ -n "$got" ] && [[ ", $want, " == *", $got, "* ]]; then note "at $at, saved as West Yorkshire: now $got"
+  # The position Cielo was really given is saved with the place once it has moved; further off than the blur, it
+  # is Android's earlier one handed back, and says nothing about the name
+  off=$(prefs | python3 -c "
+import sys,re,math
+t=sys.stdin.read(); la,lo=[float(re.search(k+r'&quot;:(-?[0-9.]+)',t).group(1)) for k in ('lat','lon')]; a,o=$at
+print(round(math.hypot((la-a)*111.2,(lo-o)*111.2*math.cos(math.radians(a))),1))" 2>/dev/null)
+  if [ -n "$off" ] && awk "BEGIN{exit !($off > 4)}"; then echo "::warning::esordio at $at: Android gave a position $off km away, so its name ($got) isn't checked" | tee -a $out
+  elif [ -n "$got" ] && [[ ", $want, " == *", $got, "* ]]; then note "at $at, saved as West Yorkshire: now $got"
   elif [ "$got" = "West Yorkshire" ]; then echo "::warning::esordio at $at: still West Yorkshire; the emulator gave no fix or no lookup" | tee -a $out
   else fail "at $at: expected one of: $want; got '$got'"; fi
 done
