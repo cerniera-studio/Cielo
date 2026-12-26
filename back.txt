@@ -1,0 +1,10 @@
+::notice::back Android 16 cover places: Back closes the sheet, Back again leaves Cielo
+::notice::back Android 16 cover settings: Back closes the sheet, Back again leaves Cielo
+::notice::back Android 16 main places: Back closes the sheet, Back again leaves Cielo
+::notice::back Android 16 main settings: Back closes the sheet, Back again leaves Cielo
+::notice::back Android 16: the keyboard goes first, then Places
+::notice::back Android 16: TalkBack has a page that scrolls (True) and reads: 
+::notice::back Android 16: the tiles read: Rain today, 4.6 mm, Wettest around 15:00|Feels like, 7°, Humidity 78%|Wind, 16 mph, From the SW · gusts 33|Sunset, 15:49, 7 h 26 m of daylight
+::notice::back Android 16: the widget's settings open from the launcher and close back to it
+::notice::back Android 16: the crash report shows and survives a turn
+::notice::back Android 16: Try again brings the sky back
