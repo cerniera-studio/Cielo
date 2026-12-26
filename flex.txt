@@ -1,0 +1,12 @@
+::notice::flex real hinge, rotation 0: half open leaves the page as it is (the crease runs down it, or no hinge)
+::notice::flex real hinge, rotation 1: 4 tiles above the crease, the curve and 7 days below it, all clear
+::notice::flex real hinge: flat again, the usual page is back
+::notice::flex a quick pass through half open changes nothing
+::notice::flex opened while half open: starts in flex mode
+::notice::flex plain: 4 tiles above the crease, the curve and 7 days below it, all clear
+::notice::flex showers: 4 tiles above the crease, the curve and 7 days below it, all clear
+::notice::flex the dry hours are named: Dry 12:00 to 16:00, between the rain
+::notice::flex yesterday and the diary line: 4 tiles above the crease, the curve and 7 days below it, all clear
+::warning::flex Sydney's forecast didn't come (try 1): Sydney: java.net.SocketTimeoutException: Read timed out at com.android.org.conscrypt.ConscryptEngineSocket$SSLInputStream.readFromSocket(ConscryptEngineSocket.java:994)
+::notice::flex daylight: 6 tiles above the crease, the curve and 7 days below it, all clear
+::notice::flex the turned cover stays as it is
