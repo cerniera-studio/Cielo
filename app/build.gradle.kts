@@ -3,10 +3,11 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
-// The Play identity lives in gradle.properties (CIELO_VERSION_CODE, CIELO_VERSION_NAME) so it only ever
-// moves forward on purpose. The GitHub build number is kept apart as BuildConfig.BUILD, so Settings can
-// still say which build is on the phone.
-val cieloVersionCode = (findProperty("CIELO_VERSION_CODE") as String?)?.toInt() ?: error("CIELO_VERSION_CODE is missing from gradle.properties")
+// Each GitHub build gets a higher number, as in every app of the family: Officina reads the phone's
+// versionCode as the build number, and Play needs each bundle higher than the last. It was fixed at 100
+// from 21 to 26 Dec 2026, so Officina saw build 100 whatever was installed and kept offering the update.
+// The name people see (CIELO_VERSION_NAME) stays in gradle.properties.
+val cieloVersionCode = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
 val cieloVersionName = (findProperty("CIELO_VERSION_NAME") as String?) ?: error("CIELO_VERSION_NAME is missing from gradle.properties")
 val buildNumber = System.getenv("GITHUB_RUN_NUMBER") ?: "local"
 
