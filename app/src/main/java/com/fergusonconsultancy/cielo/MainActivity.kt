@@ -644,15 +644,8 @@ class MainActivity : Activity() {
         locating?.takeIf { !it.closing }?.say("")
     }
 
-    /**
-     * The town or city, not the county: a coarse fix often lands between addresses, and the first
-     * answer then names only the county ("West Yorkshire"), so the first few are read for a town.
-     * Network work: never on the main thread (Geo waits at most 5 s).
-     */
-    private fun nameOf(loc: Location, keep: String?): String {
-        val all = Geo.at(this, loc.latitude, loc.longitude, 5)
-        return all.firstNotNullOfOrNull { it.locality } ?: all.firstNotNullOfOrNull { it.subLocality } ?: keep
-            ?: all.firstNotNullOfOrNull { it.subAdminArea } ?: "Here"
-    }
+    /** The village, town or city there ([Town]). Network work: never on the main thread (Geo waits at most 5 s). */
+    private fun nameOf(loc: Location, keep: String?): String =
+        Town.name(Geo.at(this, loc.latitude, loc.longitude, Town.ANSWERS).map(Town::spot), keep)
 
 }
