@@ -9,6 +9,7 @@
             android:authorities="${applicationId}.cornice"
             android:exported="true" />
         <!-- The widget at every size over invented weather, for .github/widget.sh. Only the shell may open it -->
+        <activity android:name=".GeoProbe" android:exported="true" android:permission="android.permission.DUMP" />
         <activity android:name=".WidgetMatrix" android:exported="true" android:permission="android.permission.DUMP" />
     </application>
 </manifest>
