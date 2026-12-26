@@ -56,6 +56,15 @@ jobs:
       - name: Name the APK
         run: cp app/build/outputs/apk/debug/app-debug.apk Cielo.apk
 
+      # Officina reads the phone's versionCode as the build number: a build that carries any other number
+      # would be offered as an update for ever (Cielo stood at 100 from 21 to 26 Dec 2026)
+      - name: The APK carries its build number
+        run: |
+          aapt=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)
+          code=$("$aapt" dump badging Cielo.apk | grep -o "versionCode='[0-9]*'" | head -1 | tr -dc 0-9)
+          if [ "$code" != "${{ github.run_number }}" ]; then echo "::error::the APK says version $code, not build ${{ github.run_number }}"; exit 1; fi
+          echo "::notice::APK version $code"
+
       - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
