@@ -121,18 +121,22 @@ for i in 1 2 3; do adb shell cmd location providers set-test-provider-location f
 if settled; then sleep 1; shot where-i-am; prefs | grep -q 'here&quot;:true' && note "Where I am: found, and it follows" || fail "Where I am: no place that follows"
 else shot where-i-am; echo "::warning::esordio Where I am: the emulator gave no fix ($(prefs | wc -c) bytes kept)" | tee -a $out; fi
 # The village, town or city, never a district or the county (26 Dec 2026). A saved "West Yorkshire" gives way
-# without the phone moving, and a village keeps its own name. The lookup is Google's own, over the network
-for spec in "53.820,-1.530|Leeds|leeds" "53.829,-1.538|Leeds|chapel-allerton" "53.829,-1.429|Scholes|scholes"; do
+# without the phone moving, and a village keeps its own name. The lookup is Google's own, over the network.
+# Android blurs an approximate fix by a mile or so (Scholes came back as Barwick in Elmet), so a village may be its
+# neighbour; and it holds a blurred fix for ten minutes, so the stand-in is made afresh each time
+for spec in "53.820,-1.530|Leeds|leeds" "53.829,-1.538|Leeds|chapel-allerton" "53.829,-1.415|Scholes, Barwick in Elmet, Thorner, Garforth|village"; do
   IFS='|' read -r at want tag <<< "$spec"
   adb shell am force-stop $PKG </dev/null
+  adb shell cmd location providers remove-test-provider fused </dev/null
+  adb shell cmd location providers add-test-provider fused </dev/null; adb shell cmd location providers set-test-provider-enabled fused true </dev/null
   printf '%s' "<?xml version='1.0' encoding='utf-8' standalone='yes' ?><map><string name=\"places\">[{&quot;id&quot;:&quot;here&quot;,&quot;name&quot;:&quot;West Yorkshire&quot;,&quot;detail&quot;:&quot;Your location&quot;,&quot;lat&quot;:${at%%,*},&quot;lon&quot;:${at##*,},&quot;here&quot;:true}]</string></map>" > /tmp/here.xml
   adb exec-in run-as $PKG sh -c "cat > shared_prefs/cielo.xml" < /tmp/here.xml
   adb shell am start -W -n $PKG/.MainActivity >/dev/null </dev/null
   for i in 1 2 3 4 5 6 7 8 9 10 11 12; do adb shell cmd location providers set-test-provider-location fused --location $at --accuracy 800 </dev/null; sleep 1; prefs | grep -q "name&quot;:&quot;West Yorkshire" || break; done
   sleep 2; shot "place-$tag"; got=$(prefs | grep -o 'name&quot;:&quot;[^&]*' | head -1 | sed 's/.*;//')
-  if [ "$got" = "$want" ]; then note "at $at, saved as West Yorkshire: now $got"
+  if [ -n "$got" ] && [[ ", $want, " == *", $got, "* ]]; then note "at $at, saved as West Yorkshire: now $got"
   elif [ "$got" = "West Yorkshire" ]; then echo "::warning::esordio at $at: still West Yorkshire; the emulator gave no fix or no lookup" | tee -a $out
-  else fail "at $at: expected $want, got '$got'"; fi
+  else fail "at $at: expected one of: $want; got '$got'"; fi
 done
 adb shell cmd location providers remove-test-provider fused
 fresh; tap here; sleep 3; shot permission
