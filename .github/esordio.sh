@@ -124,7 +124,7 @@ else shot where-i-am; echo "::warning::esordio Where I am: the emulator gave no 
 # without the phone moving, and a village keeps its own name. The lookup is Google's own, over the network.
 # Android blurs an approximate fix by a mile or so (Scholes came back as Barwick in Elmet), so a village may be its
 # neighbour; and it holds a blurred fix for ten minutes, so the stand-in is made afresh each time
-for spec in "53.820,-1.530|Leeds|leeds" "53.829,-1.538|Leeds|chapel-allerton" "53.829,-1.415|Scholes, Barwick in Elmet, Thorner, Garforth|village"; do
+for spec in "53.820,-1.530|Leeds|leeds" "53.829,-1.538|Leeds|chapel-allerton" "54.060,-2.153|Malham, Kirkby Malham, Malham Moor, Hanlith, Airton|village"; do
   IFS='|' read -r at want tag <<< "$spec"
   adb shell am force-stop $PKG </dev/null
   adb shell cmd location providers remove-test-provider fused </dev/null
@@ -141,9 +141,9 @@ import sys,re,math
 t=sys.stdin.read(); la,lo=[float(re.search(k+r'&quot;:(-?[0-9.]+)',t).group(1)) for k in ('lat','lon')]; a,o=$at
 print(round(math.hypot((la-a)*111.2,(lo-o)*111.2*math.cos(math.radians(a))),1))" 2>/dev/null)
   if [ -n "$off" ] && awk "BEGIN{exit !($off > 4)}"; then echo "::warning::esordio at $at: Android gave a position $off km away, so its name ($got) isn't checked" | tee -a $out
-  elif [ -n "$got" ] && [[ ", $want, " == *", $got, "* ]]; then note "at $at, saved as West Yorkshire: now $got"
+  elif [ -n "$got" ] && [[ ", $want, " == *", $got, "* ]]; then note "at $at, saved as West Yorkshire: now $got (fix ${off:-?} km off)"
   elif [ "$got" = "West Yorkshire" ]; then echo "::warning::esordio at $at: still West Yorkshire; the emulator gave no fix or no lookup" | tee -a $out
-  else fail "at $at: expected one of: $want; got '$got'"; fi
+  else fail "at $at: expected one of: $want; got '$got' (fix ${off:-?} km off)"; fi
 done
 adb shell cmd location providers remove-test-provider fused
 fresh; tap here; sleep 3; shot permission
