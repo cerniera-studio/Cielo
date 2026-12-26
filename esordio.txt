@@ -1,0 +1,79 @@
+::notice::esordio cover-portrait (rest): whole and in view; line 700, words from 1173, foot 1920, 0 towns, first None
+cover-portrait 12-26 12:41:34.026  6142  6142 D Esordio : bars 0,48,0,0 keyboard 0 in 0x0, words at 0+0.0
+field on screen at 411 1732, recorded 44 1672 779 1792
+::notice::esordio cover-portrait (typing): whole and in view; line -1, words from 80, foot 1180, 8 towns, first [44, 699, 779, 819]
+cover-portrait typing 12-26 12:41:34.026  6142  6142 D Esordio : bars 0,48,0,0 keyboard 0 in 0x0, words at 0+0.0
+cover-portrait typing 12-26 12:41:44.545  6142  6142 D Esordio : bars 0,48,0,0 keyboard 740 in 823x1920, words at 1173+0.0
+::notice::esordio cover-portrait: 8 towns found
+::notice::esordio cover-landscape (rest): whole and in view; line 270, words from 431, foot 823, 0 towns, first None
+cover-landscape 12-26 12:41:51.551  6142  6142 D Esordio : bars 0,48,0,0 keyboard 658 in 823x1920, words at 80+0.0
+cover-landscape 12-26 12:41:51.886  6142  6142 D Esordio : bars 0,48,0,0 keyboard 0 in 823x1838, words at 80+0.0
+cover-landscape 12-26 12:41:51.962  6142  6142 D Esordio : bars 0,48,0,0 keyboard 740 in 823x1838, words at 80+0.0
+cover-landscape 12-26 12:41:52.412  6142  6142 D Esordio : bars 0,48,0,0 keyboard -275 in 823x1838, words at 80+0.0
+cover-landscape 12-26 12:41:52.498  6142  6142 D Esordio : bars 0,48,0,0 keyboard 0 in 823x1838, words at 80+0.0
+cover-landscape 12-26 12:41:52.767  6142  6142 D Esordio : bars 0,48,0,0 keyboard 0 in 1838x823, words at 80+0.0
+cover-landscape 12-26 12:41:53.012  6142  6142 D Esordio : bars 0,48,0,0 keyboard 553 in 1838x823, words at 80+0.0
+cover-landscape 12-26 12:41:55.326  6794  6794 D Esordio : bars 0,48,0,0 keyboard 0 in 0x0, words at 0+0.0
+field on screen at 1372 659, recorded 963 599 1782 719
+::notice::esordio cover-landscape (typing): whole and in view; line -1, words from 80, foot 270, 8 towns, first [56, 80, 875, 200]
+cover-landscape typing 12-26 12:41:52.412  6142  6142 D Esordio : bars 0,48,0,0 keyboard -275 in 823x1838, words at 80+0.0
+cover-landscape typing 12-26 12:41:52.498  6142  6142 D Esordio : bars 0,48,0,0 keyboard 0 in 823x1838, words at 80+0.0
+cover-landscape typing 12-26 12:41:52.767  6142  6142 D Esordio : bars 0,48,0,0 keyboard 0 in 1838x823, words at 80+0.0
+cover-landscape typing 12-26 12:41:53.012  6142  6142 D Esordio : bars 0,48,0,0 keyboard 553 in 1838x823, words at 80+0.0
+cover-landscape typing 12-26 12:41:55.326  6794  6794 D Esordio : bars 0,48,0,0 keyboard 0 in 0x0, words at 0+0.0
+cover-landscape typing 12-26 12:42:05.165  6794  6794 D Esordio : bars 0,48,0,0 keyboard 553 in 1838x823, words at 431+0.0
+::notice::esordio cover-landscape: 8 towns found
+::notice::esordio main-portrait (rest): whole and in view; line 717, words from 1207, foot 1568, 0 towns, first None
+main-portrait 12-26 12:42:31.663  7166  7166 D Esordio : bars 0,42,0,105 keyboard 0 in 1503x1568, words at 1207+0.0
+main-portrait 12-26 12:42:32.218  7166  7166 D Esordio : bars 0,42,0,0 keyboard 0 in 1503x1568, words at 1102+0.0
+main-portrait 12-26 12:42:33.262  7166  7166 D Esordio : bars 0,42,0,0 keyboard 0 in 1503x1568, words at 1207+0.0
+main-portrait 12-26 12:42:33.330  7166  7166 D Esordio : bars 0,42,0,0 keyboard 0 in 1503x1568, words at 1207+0.0
+main-portrait 12-26 12:42:33.646  7166  7166 D Esordio : bars 0,42,0,105 keyboard 0 in 1503x1568, words at 1207+0.0
+main-portrait 12-26 12:42:34.092  7166  7166 D Esordio : bars 0,42,0,0 keyboard 0 in 1503x1568, words at 1102+0.0
+main-portrait 12-26 12:42:36.445  7166  7166 D Esordio : bars 0,42,0,105 keyboard 0 in 1503x1568, words at 1207+0.0
+main-portrait 12-26 12:42:36.933  7166  7166 D Esordio : bars 0,42,0,0 keyboard 0 in 1503x1568, words at 1102+0.0
+field on screen at 1121 1404, recorded 790 1254 1453 1359
+field on screen at 1121 1404, recorded 790 1352 1453 1457
+field on screen at 1121 1404, recorded 790 1352 1453 1457
+::warning::esordio main-portrait: the keyboard is up but Android reports it gone; its room isn't checked here
+::notice::esordio main-portrait (typing): whole and in view; line -1, words from 70, foot 1568, 8 towns, first [790, 320, 1453, 425]
+main-portrait typing 12-26 12:42:50.720  7166  7166 D Esordio : bars 0,42,0,105 keyboard 0 in 1503x1568, words at 1207+0.0
+main-portrait typing 12-26 12:42:51.090  7166  7166 D Esordio : bars 0,42,0,0 keyboard 0 in 1503x1568, words at 1102+1.1223755
+main-portrait typing 12-26 12:42:54.479  7166  7166 D Esordio : bars 0,42,0,0 keyboard 648 in 1503x1568, words at 1207+0.0
+main-portrait typing 12-26 12:42:55.015  7166  7166 D Esordio : bars 0,42,0,0 keyboard 0 in 1503x1568, words at 70+0.0
+main-portrait typing 12-26 12:43:21.125  7166  7166 D Esordio : bars 0,42,0,105 keyboard 0 in 1503x1568, words at 70+0.0
+main-portrait typing 12-26 12:43:21.515  7166  7166 D Esordio : bars 0,42,0,0 keyboard 0 in 1503x1568, words at 70+0.0
+::notice::esordio main-portrait: 8 towns found
+::notice::esordio main-landscape (rest): whole and in view; line 680, words from 1142, foot 1503, 0 towns, first None
+main-landscape 12-26 12:42:55.015  7166  7166 D Esordio : bars 0,42,0,0 keyboard 0 in 1503x1568, words at 70+0.0
+main-landscape 12-26 12:43:21.125  7166  7166 D Esordio : bars 0,42,0,105 keyboard 0 in 1503x1568, words at 70+0.0
+main-landscape 12-26 12:43:21.515  7166  7166 D Esordio : bars 0,42,0,0 keyboard 0 in 1503x1568, words at 70+0.0
+main-landscape 12-26 12:43:23.647  7166  7166 D Esordio : bars 0,42,0,0 keyboard 0 in 1503x1568, words at 70+0.0
+main-landscape 12-26 12:43:23.923  7166  7166 D Esordio : bars 0,42,0,0 keyboard 19 in 1568x1503, words at 70+0.0
+main-landscape 12-26 12:43:27.777  7656  7656 D Esordio : bars 0,42,0,0 keyboard 0 in 0x0, words at 0+0.0
+main-landscape 12-26 12:43:27.798  7656  7656 D Esordio : bars 0,42,0,0 keyboard 0 in 0x0, words at 0+0.0
+main-landscape 12-26 12:43:29.597  7656  7656 D Esordio : bars 0,42,0,0 keyboard 0 in 1568x1503, words at 1142+0.0
+field on screen at 1171 1339, recorded 823 1287 1519 1392
+field on screen at 1171 267, recorded 823 215 1519 320
+field on screen at 1171 267, recorded 823 1218 1519 1323
+::notice::esordio main-landscape (typing): whole and in view; line -1, words from 70, foot 855, 8 towns, first [823, 320, 1519, 425]
+main-landscape typing 12-26 12:43:59.254  7656  7656 D Esordio : bars 0,42,0,0 keyboard 648 in 1568x1503, words at 1142+0.0
+main-landscape typing 12-26 12:43:59.890  7656  7656 D Esordio : bars 0,42,0,0 keyboard 0 in 1568x1503, words at 70+0.0
+main-landscape typing 12-26 12:44:04.603  7656  7656 D Esordio : bars 0,42,0,0 keyboard 648 in 1568x1503, words at 70+0.0
+main-landscape typing 12-26 12:44:05.212  7656  7656 D Esordio : bars 0,42,0,0 keyboard 0 in 1568x1503, words at 70+0.0
+main-landscape typing 12-26 12:44:05.562  7656  7656 D Esordio : bars 0,42,0,0 keyboard 648 in 1568x1503, words at 70+0.0
+main-landscape typing 12-26 12:44:06.016  7656  7656 D Esordio : bars 0,42,0,0 keyboard 0 in 1568x1503, words at 70+0.0
+::notice::esordio main-landscape: 8 towns found
+::notice::esordio nothing fetched before a place is chosen
+::notice::esordio a turn keeps what was typed
+field on screen at 411 1732, recorded 44 1672 779 1792
+::notice::esordio Lisbon chosen, its sky up
+::notice::esordio opened again: straight to the sky
+::warning::esordio Where I am: the emulator gave no fix (394 bytes kept)
+::notice::esordio at 53.820,-1.530, saved as West Yorkshire: now Leeds (fix 0.0 km off)
+::notice::esordio at 53.829,-1.538, saved as West Yorkshire: now Leeds (fix 0.0 km off)
+::notice::esordio at 54.060,-2.153, saved as West Yorkshire: now Kirkby Malham (fix 0.0 km off)
+::notice::esordio en-GB: °C and mph, from your phone's region. Change in Settings.
+::notice::esordio en-US: °F and mph, from your phone's region. Change in Settings.
+::notice::esordio fr-FR: °C and km/h, from your phone's region. Change in Settings.
+::notice::esordio a phone that already had Cielo: still Leeds, °C and mph, never asked
