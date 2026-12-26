@@ -57,6 +57,10 @@ Things the emulator can't show, checked by hand on the Galaxy Z Fold 8 Ultra. Of
 - [ ] With TalkBack on, swiping through the page reaches every tile, then Places and Settings, and switches say on or off
 - [ ] Hold Cielo's widget, choose its settings, then Done: the home screen comes back
 
+## Where you are (26 Dec 2026)
+
+- [ ] The place that follows you is named by its village, town or city (Leeds at home), not West Yorkshire
+
 ## The day's curve
 
 - [ ] The day's low stands clear above the time line, on today and on the coming days <!-- giro: cover upright, cover turned, main upright, main turned -->

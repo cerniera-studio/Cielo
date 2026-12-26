@@ -120,6 +120,31 @@ tap here; sleep 0.7; shot finding
 for i in 1 2 3; do adb shell cmd location providers set-test-provider-location fused --location 51.5072,-0.1276 --accuracy 800; sleep 1; done
 if settled; then sleep 1; shot where-i-am; prefs | grep -q 'here&quot;:true' && note "Where I am: found, and it follows" || fail "Where I am: no place that follows"
 else shot where-i-am; echo "::warning::esordio Where I am: the emulator gave no fix ($(prefs | wc -c) bytes kept)" | tee -a $out; fi
+# The village, town or city, never a district or the county (26 Dec 2026). A saved "West Yorkshire" gives way
+# without the phone moving, and a village keeps its own name. The lookup is Google's own, over the network.
+# Android blurs an approximate fix by a mile or so (Scholes came back as Barwick in Elmet), so a village may be its
+# neighbour; and it holds a blurred fix for ten minutes, so the stand-in is made afresh each time
+for spec in "53.820,-1.530|Leeds|leeds" "53.829,-1.538|Leeds|chapel-allerton" "54.060,-2.153|Malham, Kirkby Malham, Malham Moor, Hanlith, Airton|village"; do
+  IFS='|' read -r at want tag <<< "$spec"
+  adb shell am force-stop $PKG </dev/null
+  adb shell cmd location providers remove-test-provider fused </dev/null
+  adb shell cmd location providers add-test-provider fused </dev/null; adb shell cmd location providers set-test-provider-enabled fused true </dev/null
+  printf '%s' "<?xml version='1.0' encoding='utf-8' standalone='yes' ?><map><string name=\"places\">[{&quot;id&quot;:&quot;here&quot;,&quot;name&quot;:&quot;West Yorkshire&quot;,&quot;detail&quot;:&quot;Your location&quot;,&quot;lat&quot;:${at%%,*},&quot;lon&quot;:${at##*,},&quot;here&quot;:true}]</string></map>" > /tmp/here.xml
+  adb exec-in run-as $PKG sh -c "cat > shared_prefs/cielo.xml" < /tmp/here.xml
+  adb shell am start -W -n $PKG/.MainActivity >/dev/null </dev/null
+  for i in 1 2 3 4 5 6 7 8 9 10 11 12; do adb shell cmd location providers set-test-provider-location fused --location $at --accuracy 800 </dev/null; sleep 1; prefs | grep -q "name&quot;:&quot;West Yorkshire" || break; done
+  sleep 2; shot "place-$tag"; got=$(prefs | grep -o 'name&quot;:&quot;[^&]*' | head -1 | sed 's/.*;//')
+  # The position Cielo was really given is saved with the place once it has moved; further off than the blur, it
+  # is Android's earlier one handed back, and says nothing about the name
+  off=$(prefs | python3 -c "
+import sys,re,math
+t=sys.stdin.read(); la,lo=[float(re.search(k+r'&quot;:(-?[0-9.]+)',t).group(1)) for k in ('lat','lon')]; a,o=$at
+print(round(math.hypot((la-a)*111.2,(lo-o)*111.2*math.cos(math.radians(a))),1))" 2>/dev/null)
+  if [ -n "$off" ] && awk "BEGIN{exit !($off > 4)}"; then echo "::warning::esordio at $at: Android gave a position $off km away, so its name ($got) isn't checked" | tee -a $out
+  elif [ -n "$got" ] && [[ ", $want, " == *", $got, "* ]]; then note "at $at, saved as West Yorkshire: now $got (fix ${off:-?} km off)"
+  elif [ "$got" = "West Yorkshire" ]; then echo "::warning::esordio at $at: still West Yorkshire; the emulator gave no fix or no lookup" | tee -a $out
+  else fail "at $at: expected one of: $want; got '$got' (fix ${off:-?} km off)"; fi
+done
 adb shell cmd location providers remove-test-provider fused
 fresh; tap here; sleep 3; shot permission
 adb shell input keyevent KEYCODE_BACK; sleep 2; shot refused
