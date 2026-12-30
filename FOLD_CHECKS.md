@@ -42,9 +42,9 @@ Things the emulator can't show, checked by hand on the Galaxy Z Fold 8 Ultra. Of
 
 ## Cielo's widget
 
-- [ ] Added from Settings, On your home screen: it shows your own place, and the same temperature as Cielo
-- [ ] It wears Fold Widgets' finish and corners, and changes with them
-- [ ] Every line crisp, nothing cut or under a stack's dots <!-- giro: cover upright, cover turned, main upright, main turned -->
+- [x] Added from Settings, On your home screen: it shows your own place, and the same temperature as Cielo
+- [x] It wears Fold Widgets' finish and corners, and changes with them
+- [x] Every line crisp, nothing cut or under a stack's dots <!-- giro: cover upright, cover turned, main upright, main turned -->
 - [ ] After a tap and a return, its glass lines up with the wallpaper around it
 - [ ] A tap opens Cielo on the place it shows
 - [ ] At a large size the widget gives visibility in a word, the same word as Fold Widgets' weather
