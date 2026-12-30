@@ -45,25 +45,25 @@ Things the emulator can't show, checked by hand on the Galaxy Z Fold 8 Ultra. Of
 - [x] Added from Settings, On your home screen: it shows your own place, and the same temperature as Cielo
 - [x] It wears Fold Widgets' finish and corners, and changes with them
 - [x] Every line crisp, nothing cut or under a stack's dots <!-- giro: cover upright, cover turned, main upright, main turned -->
-- [ ] After a tap and a return, its glass lines up with the wallpaper around it
-- [ ] A tap opens Cielo on the place it shows
-- [ ] At a large size the widget gives visibility in a word, the same word as Fold Widgets' weather
+- [x] After a tap and a return, its glass lines up with the wallpaper around it
+- [x] A tap opens Cielo on the place it shows
+- [x] At a large size the widget gives visibility in a word, the same word as Fold Widgets' weather
 - [ ] Left alone for a morning, it has kept up with Cielo without being opened
 
 ## After the Play audit (25 Dec 2026)
 
-- [ ] Settings and Places: the title stands clear below the clock and battery, on the cover and the main screen
-- [ ] With Places open, turn the phone: the sheet keeps to half the main screen, or the whole of the cover
+- [x] Settings and Places: the title stands clear below the clock and battery, on the cover and the main screen
+- [x] With Places open, turn the phone: the sheet keeps to half the main screen, or the whole of the cover
 - [ ] With TalkBack on, swiping through the page reaches every tile, then Places and Settings, and switches say on or off
-- [ ] Hold Cielo's widget, choose its settings, then Done: the home screen comes back
+- [x] Hold Cielo's widget, choose its settings, then Done: the home screen comes back
 
 ## Where you are (26 Dec 2026)
 
-- [ ] The place that follows you is named by its village, town or city (Leeds at home), not West Yorkshire
+- [x] The place that follows you is named by its village, town or city (Leeds at home), not West Yorkshire
 
 ## The day's curve
 
-- [ ] The day's low stands clear above the time line, on today and on the coming days <!-- giro: cover upright, cover turned, main upright, main turned -->
+- [x] The day's low stands clear above the time line, on today and on the coming days <!-- giro: cover upright, cover turned, main upright, main turned -->
 
 ## The fold
 
