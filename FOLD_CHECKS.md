@@ -48,7 +48,7 @@ Things the emulator can't show, checked by hand on the Galaxy Z Fold 8 Ultra. Of
 - [x] After a tap and a return, its glass lines up with the wallpaper around it
 - [x] A tap opens Cielo on the place it shows
 - [x] At a large size the widget gives visibility in a word, the same word as Fold Widgets' weather
-- [ ] Left alone for a morning, it has kept up with Cielo without being opened
+- [x] Left alone for a morning, it has kept up with Cielo without being opened
 
 ## After the Play audit (25 Dec 2026)
 
