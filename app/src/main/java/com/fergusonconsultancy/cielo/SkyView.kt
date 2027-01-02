@@ -74,6 +74,8 @@ class SkyView(context: Context) : View(context) {
     var ieriOn = true
     /** Tests only (debug builds): a stand-in gap, today minus yesterday, in place of the real yesterday. */
     var ieriShift: Double? = null
+    /** Indomani: from sunset, tomorrow's daytime weather as one line of the glance. */
+    var indomaniOn = true
 
     var topInset = 0f
     var bottomInset = 0f
@@ -108,6 +110,8 @@ class SkyView(context: Context) : View(context) {
         val approdo: RectF? = null,
         /** Ieri's line, under the glance's own line, when today runs 3° or more apart from yesterday. */
         val ieri: RectF? = null,
+        /** Indomani's line, between the two, from sunset. */
+        val morrow: RectF? = null,
         /** The cover held sideways: what sits below the fold runs the full width, under all three columns. */
         val band: Boolean = false,
         val grid: Grid? = null,
@@ -117,6 +121,8 @@ class SkyView(context: Context) : View(context) {
         val say: Float = 0f,
     ) {
         val byDay = HashMap<Int, List<Pair<Tile, RectF>>>()
+        /** No room for a line of its own: Indomani stands where the glance's second line does. */
+        var instead = false
     }
 
     private val lays = HashMap<String, Lay>()
@@ -142,6 +148,29 @@ class SkyView(context: Context) : View(context) {
     /** Ieri's gap for this forecast now, or null when there is nothing worth a line. */
     private fun ieriOf(f: Forecast?): Ieri.Gap? = if (f == null || !ieriOn) null else Ieri.gap(f.dayTemps(0), yesterdayOf(f), f.now % 24)
 
+    // Indomani: tomorrow's line for each place, read when the data or the minute moves, never in the
+    // middle of a drawing, so the page can't shift between two frames
+    private val evenings = HashMap<String, Indomani.Day>()
+
+    private fun readEvenings(): Boolean {
+        val at = System.currentTimeMillis()
+        val next = if (!indomaniOn) emptyMap() else places.mapNotNull { p -> forecastOf(p)?.let { Indomani.at(it, at) }?.let { p.id to it } }.toMap()
+        if (next == evenings) return false
+        evenings.clear(); evenings.putAll(next)
+        return true
+    }
+
+    /** The minute has moved: at sunset the line arrives, at midnight it goes, but never under a finger. */
+    fun minute() {
+        if (scrubHour < 0 && readEvenings()) refreshData() else invalidate()
+    }
+
+    /** The longest form of Indomani's line that fits [room] beside its glyph. */
+    private fun morrowText(d: Indomani.Day, room: Float): String {
+        val l = Indomani.lines(d, units)
+        return l.firstOrNull { ink.meta.measureText(it) <= room } ?: fit(l.last(), ink.meta, room)
+    }
+
     // Schiarita: the dry gap between two spells of rain, part of arranging by today. What was named
     // last for each place is remembered, so the words hold still until a new forecast moves them
     private val gapSeen = HashMap<String, Pair<Forecast, Schiarita.Gap?>>()
@@ -163,11 +192,11 @@ class SkyView(context: Context) : View(context) {
         return l.firstOrNull { ink.meta.measureText(it) <= room } ?: l.last()
     }
 
-    private fun key(i: Int, p: Place, f: Forecast?) = "${if (landsOn(i)) approdo?.stamp else ""}|${ieriOf(f)?.stamp}|${p.id}|${f?.fetched}|$arrangeOn|$width|$height|${units.fahrenheit}|$topInset|$bottomInset|$leftInset|$rightInset|${p.id in failed}|${crease?.top}|${crease?.bottom}"
+    private fun key(i: Int, p: Place, f: Forecast?) = "${if (landsOn(i)) approdo?.stamp else ""}|${ieriOf(f)?.stamp}|${evenings[p.id]}|${p.id}|${f?.fetched}|$arrangeOn|$width|$height|${units.fahrenheit}|$topInset|$bottomInset|$leftInset|$rightInset|${p.id in failed}|${crease?.top}|${crease?.bottom}"
 
     private fun layFor(i: Int): Lay {
         val p = places[i]; val f = forecastOf(p)
-        return lays.getOrPut(key(i, p, f)) { fitted(f, p.id in failed, landsOn(i) && f != null, ieriOf(f) != null).also { if (i == page) record(it) } }.also { if (lays.size > 24) lays.clear() }
+        return lays.getOrPut(key(i, p, f)) { fitted(f, p.id in failed, landsOn(i) && f != null, ieriOf(f) != null, f != null && p.id in evenings).also { if (i == page) record(it) } }.also { if (lays.size > 24) lays.clear() }
     }
 
     /** Debug builds only (the launch test's files); a compile-time constant, so R8 drops it all from Play. */
@@ -190,7 +219,8 @@ class SkyView(context: Context) : View(context) {
         val p = places.getOrNull(page) ?: return ""; val f = forecastOf(p) ?: return ""
         val on = gapOf(p, f)?.on(0)
         val s = L.plot.width() / 23f
-        return "\"line\":\"${todayLine(p, f, L.verdict.width())}\",\"lit\":" +
+        return "\"line\":\"${todayLine(p, f, L.verdict.width())}\"," +
+            (evenings[p.id]?.let { "\"morrow\":\"${morrowText(it, L.verdict.width() - 23 * dp)}\",\"morrowAt\":${L.morrow?.let { m -> "[${m.left.toInt()},${m.top.toInt()},${m.right.toInt()},${m.bottom.toInt()}]" } ?: "null"},\"instead\":${L.instead}," } ?: "") + "\"lit\":" +
             (on?.let { "[${(L.plot.left + s * it.first).toInt()},${(L.plot.left + s * min(23, it.last)).toInt()}]" } ?: "null") + ","
     }
 
@@ -242,7 +272,7 @@ class SkyView(context: Context) : View(context) {
      *    glass, so no dead band is left under them.
      * Below the fold only the extras (the Now tiles, Places, Settings), reached by a scroll.
      */
-    private fun layout(f: Forecast?, failedNow: Boolean, landing: Boolean = false, ieri: Boolean = false): Lay {
+    private fun layout(f: Forecast?, failedNow: Boolean, landing: Boolean = false, ieri: Boolean = false, morrow: Boolean = false): Lay {
         val w = width.toFloat(); val hh = height.toFloat()
         val avail = hh - topInset - bottomInset
         val wide = w >= 600 * dp
@@ -256,9 +286,10 @@ class SkyView(context: Context) : View(context) {
 
         val aH = if (landing) APPRODO_H * dp else 0f
         val iH = if (ieri) IERI_H * dp else 0f
+        val mH = if (morrow) INDOMANI_H * dp else 0f
         ink.statement.textSize = SAY * dp
-        this.crease?.takeIf { flexes() }?.let { return flexLayout(f, failedNow, it, left, right, n, kinds, aH, iH) }
-        if (band) return bandLayout(f, failedNow, left, right, crease, n, kinds, aH, iH)
+        this.crease?.takeIf { flexes() }?.let { return flexLayout(f, failedNow, it, left, right, n, kinds, aH, iH, mH) }
+        if (band) return bandLayout(f, failedNow, left, right, crease, n, kinds, aH, iH, mH)
 
         val aL = left; val aR = if (wide) crease - pad * 0.8f else right
         val bL = if (wide) crease + pad * 0.8f else aL; val bR = right
@@ -270,7 +301,7 @@ class SkyView(context: Context) : View(context) {
         var fig = 150 * dp
         var heroH = capHeight(ink.figure) + 26 * dp
         val vLines = if (f == null) wrap(statusLine(null, failedNow), ink.statement, aW, 3) else wrap(Weather.verdict(f), ink.statement, aW, 2)
-        val vH = vLines.size * ink.statement.textSize * 1.22f + 10 * dp + ink.meta.textSize * 1.3f + iH + aH
+        val vH = vLines.size * ink.statement.textSize * 1.22f + 10 * dp + ink.meta.textSize * 1.3f + iH + mH + aH
         val weekLines = if (f == null) emptyList() else wrap(Weather.weekLine(f), ink.body, bW, 2)
         val weekH = 22 * dp + weekLines.size * ink.body.textSize * 1.3f + 8 * dp
         val topA = topInset + 10 * dp + 44 * dp + 6 * dp + heroH + 4 * dp + vH  // header, hero, verdict
@@ -337,15 +368,30 @@ class SkyView(context: Context) : View(context) {
         val h = max(aBottom + 24 * dp, foot.bottom) + bottomInset
         return Lay(wide, crease, aL, aR, bL, bR, header, hero, verdict, vLines, curve, plot, week, weekLines, rows, tiles, foot, placesBtn, settingsBtn, h, fig,
             if (aH > 0f) RectF(aL, verdict.bottom - aH, aR, verdict.bottom) else null,
-            if (iH > 0f) RectF(aL, verdict.bottom - aH - iH, aR, verdict.bottom - aH) else null, grid = grid)
+            if (iH > 0f) RectF(aL, verdict.bottom - aH - mH - iH, aR, verdict.bottom - aH - mH) else null,
+            if (mH > 0f) RectF(aL, verdict.bottom - aH - mH, aR, verdict.bottom - aH) else null, grid = grid)
     }
 
     /**
      * Ieri's line is the first thing to give way: on a glass too short to keep the whole week and the
      * day in view with it (a small phone, a pop-up window), the line goes and the trace on the curve
      * stays, so nothing that matters is pushed below the fold.
+     *
+     * Indomani's line never gives way, and never costs anything else its place: with Ieri's gone and
+     * still no room (the cover held sideways, where the two tiles at the foot of the glance would be
+     * the price), it stands where the glance's second line does, and the page keeps its shape.
      */
-    private fun fitted(f: Forecast?, failedNow: Boolean, landing: Boolean, ieri: Boolean): Lay {
+    private fun fitted(f: Forecast?, failedNow: Boolean, landing: Boolean, ieri: Boolean, morrow: Boolean): Lay {
+        if (morrow) {
+            val lim = height - bottomInset + 0.5f
+            val bare = layout(f, failedNow, landing)
+            fun fine(L: Lay) = (L.rows.lastOrNull()?.bottom ?: 0f) <= lim && L.curve.bottom <= lim &&
+                (L.grid?.held?.size ?: 0) >= (bare.grid?.held?.size ?: 0) &&
+                (!L.flex || L.verdict.bottom <= (crease?.top ?: lim) - 20 * dp + 0.5f)
+            if (ieri) layout(f, failedNow, landing, true, true).let { if (fine(it)) return it }
+            layout(f, failedNow, landing, false, true).let { if (fine(it)) return it }
+            return fitted(f, failedNow, landing, ieri, false).also { it.instead = true }
+        }
         val L = layout(f, failedNow, landing, ieri)
         if (!ieri) return L
         val lim = height - bottomInset + 0.5f
@@ -393,7 +439,7 @@ class SkyView(context: Context) : View(context) {
      * from where you sit; the curve, the week and the way to Places and Settings on the flat half,
      * under the hand. Everything stands clear of the crease and there is nothing to scroll to.
      */
-    private fun flexLayout(f: Forecast?, failedNow: Boolean, cr: RectF, left: Float, right: Float, n: Int, kinds: List<Tile>, aH: Float, iH: Float): Lay {
+    private fun flexLayout(f: Forecast?, failedNow: Boolean, cr: RectF, left: Float, right: Float, n: Int, kinds: List<Tile>, aH: Float, iH: Float, mH: Float): Lay {
         val hh = height.toFloat(); val mid = width / 2f; val clear = 20 * dp
         val aL = left; val aR = mid - 22 * dp; val bL = mid + 22 * dp; val bR = right
         val aW = aR - aL; val bW = bR - bL
@@ -404,7 +450,7 @@ class SkyView(context: Context) : View(context) {
         val say = 21 * dp
         ink.statement.textSize = say
         val vLines = if (f == null) wrap(statusLine(null, failedNow), ink.statement, aW, 3) else wrap(Weather.verdict(f), ink.statement, aW, 2)
-        val vH = vLines.size * say * 1.22f + 10 * dp + ink.meta.textSize * 1.3f + iH + aH
+        val vH = vLines.size * say * 1.22f + 10 * dp + ink.meta.textSize * 1.3f + iH + mH + aH
         val capFull = capHeight(ink.figure)
         // Italiana's 3, 4, 5, 7 and 9 hang below the line: the words start clear of the longest tail
         val hang = Rect().also { ink.figure.textSize = 150 * dp; ink.figure.getTextBounds("34579", 0, 5, it) }.bottom / (150 * dp)
@@ -437,11 +483,12 @@ class SkyView(context: Context) : View(context) {
         val settingsBtn = RectF(placesBtn.right, foot.top, placesBtn.right + 84 * dp, foot.bottom)
         return Lay(true, mid, aL, aR, bL, bR, header, hero, verdict, vLines, curve, plot, week, weekLines, rows, tiles, foot, placesBtn, settingsBtn, hh, fig,
             if (aH > 0f) RectF(aL, verdict.bottom - aH, aR, verdict.bottom) else null,
-            if (iH > 0f) RectF(aL, verdict.bottom - aH - iH, aR, verdict.bottom - aH) else null, grid = grid, flex = true, say = say)
+            if (iH > 0f) RectF(aL, verdict.bottom - aH - mH - iH, aR, verdict.bottom - aH - mH) else null,
+            if (mH > 0f) RectF(aL, verdict.bottom - aH - mH, aR, verdict.bottom - aH) else null, grid = grid, flex = true, say = say)
     }
 
     /** The cover held sideways: the glance, the day and the week side by side, each fitted to the height. */
-    private fun bandLayout(f: Forecast?, failedNow: Boolean, left: Float, right: Float, crease: Float, n: Int, kinds: List<Tile>, aH: Float = 0f, iH: Float = 0f, share: Float = 0.5f): Lay {
+    private fun bandLayout(f: Forecast?, failedNow: Boolean, left: Float, right: Float, crease: Float, n: Int, kinds: List<Tile>, aH: Float = 0f, iH: Float = 0f, mH: Float = 0f, share: Float = 0.5f): Lay {
         val hh = height.toFloat()
         // A smaller phone turned (about 600 to 730dp): the same three columns, closer together, the week's
         // range bars shorter, and the glance's words on three lines
@@ -479,7 +526,7 @@ class SkyView(context: Context) : View(context) {
         // where the figure can still stand at 96dp or more; on a glass too short for both, the figure
         // keeps its room and every tile stays below the fold.
         val vLines = if (f == null) wrap(statusLine(null, failedNow), ink.statement, aW, 3) else wrap(Weather.verdict(f), ink.statement, aW, if (slim) 3 else 2)
-        val vH = vLines.size * ink.statement.textSize * 1.22f + 10 * dp + ink.meta.textSize * 1.3f + iH + aH
+        val vH = vLines.size * ink.statement.textSize * 1.22f + 10 * dp + ink.meta.textSize * 1.3f + iH + mH + aH
         val capFull = capHeight(ink.figure)
         val heldH = 112 * dp
         val heldBottom = if (n > 0) rows.last().bottom - 6 * dp else bottom
@@ -491,7 +538,7 @@ class SkyView(context: Context) : View(context) {
         val hero = RectF(aL, header.bottom + 6 * dp, aR, header.bottom + 6 * dp + heroH)
         val verdict = RectF(aL, hero.bottom + 4 * dp, aR, hero.bottom + 4 * dp + vH)
         // No room for the pair after all: the curve takes back its larger share
-        if (!holds && kinds.isNotEmpty() && share > 0.44f && !slim) return bandLayout(f, failedNow, left, right, crease, n, kinds, aH, iH, 0.44f)
+        if (!holds && kinds.isNotEmpty() && share > 0.44f && !slim) return bandLayout(f, failedNow, left, right, crease, n, kinds, aH, iH, mH, 0.44f)
         val held = if (!holds) emptyList() else {
             val tw = (aW - 10 * dp) / 2
             listOf(RectF(aL, heldBottom - heldH, aL + tw, heldBottom), RectF(aL + tw + 10 * dp, heldBottom - heldH, aR, heldBottom))
@@ -511,7 +558,8 @@ class SkyView(context: Context) : View(context) {
         val h = max(max(curve.bottom, verdict.bottom) + 10 * dp, foot.bottom) + bottomInset
         return Lay(true, crease, aL, aR, bL, bR, header, hero, verdict, vLines, curve, plot, week, weekLines, rows, tiles, foot, placesBtn, settingsBtn, h, fig,
             if (aH > 0f) RectF(aL, verdict.bottom - aH, aR, verdict.bottom) else null,
-            if (iH > 0f) RectF(aL, verdict.bottom - aH - iH, aR, verdict.bottom - aH) else null, band = true, grid = grid)
+            if (iH > 0f) RectF(aL, verdict.bottom - aH - mH - iH, aR, verdict.bottom - aH - mH) else null,
+            if (mH > 0f) RectF(aL, verdict.bottom - aH - mH, aR, verdict.bottom - aH) else null, band = true, grid = grid)
     }
 
     // ---- flex mode ----
@@ -631,6 +679,7 @@ class SkyView(context: Context) : View(context) {
     /** Data changed: drop cached layouts, keep the reading position. */
     fun refreshData() {
         lays.clear()
+        readEvenings()
         page = page.coerceIn(0, max(0, places.size - 1))
         scroll = scroll.coerceIn(0f, maxScroll())
         describe(); invalidate()
@@ -930,13 +979,20 @@ class SkyView(context: Context) : View(context) {
             // The dry gap is an answer, not a caption: set in ivory, as the lines under it are
             val named = !scrubbing && day == 0 && gapOf(p, f) != null
             ink.meta.color = if (named) alpha(Palette.IVORY, 0.9f * wa) else alpha(quiet(r.left + 60 * dp, y), wa)
-            // A narrow column (the cover held sideways) drops "feels" before it cuts a word
-            val subFit = if (ink.meta.measureText(sub) <= r.width()) sub else fit(sub.substringBefore(" · feels"), ink.meta, r.width())
-            c.drawText(subFit, r.left, y - ink.statement.textSize * 1.22f + ink.meta.textSize * 1.3f + 10 * dp, ink.meta)
+            val subY = y - ink.statement.textSize * 1.22f + ink.meta.textSize * 1.3f + 10 * dp
+            val morrow = evenings[p.id]
+            if (L.instead && morrow != null && !scrubbing && day == 0) drawMorrow(c, r.left, r.right, subY, morrow, wa)
+            else {
+                // A narrow column (the cover held sideways) drops "feels" before it cuts a word
+                val subFit = if (ink.meta.measureText(sub) <= r.width()) sub else fit(sub.substringBefore(" · feels"), ink.meta, r.width())
+                c.drawText(subFit, r.left, subY, ink.meta)
+            }
             L.ieri?.let { a -> ieriOf(f)?.let { g -> drawIeri(c, a, g, ea * ghost.x * (if (scrubbing) 0f else 1f)) } }
+            // Indomani steps out with Ieri: a chosen day speaks for itself, tomorrow included
+            L.morrow?.let { a -> morrow?.let { drawMorrow(c, a.left, a.right, a.bottom - 6 * dp, it, ea * ghost.x.coerceIn(0f, 1f) * (if (scrubbing) 0f else 1f)) } }
             L.approdo?.let { a -> approdo?.let { t ->
-                // Where Ieri's line has stepped out (any day but today), this one closes up the gap
-                val up = if (L.ieri != null) IERI_H * dp * (1f - ghost.x.coerceIn(0f, 1f)) else 0f
+                // Where Ieri's and Indomani's lines have stepped out (any day but today), this one closes up the gap
+                val up = ((if (L.ieri != null) IERI_H else 0f) + (if (L.morrow != null) INDOMANI_H else 0f)) * dp * (1f - ghost.x.coerceIn(0f, 1f))
                 val s2 = c.save(); c.translate(0f, -up)
                 drawApprodo(c, a, t, ea * landed.x.coerceIn(0f, 1f))
                 c.restoreToCount(s2)
@@ -1067,6 +1123,20 @@ class SkyView(context: Context) : View(context) {
         val s = options.firstOrNull { ink.meta.measureText(it) <= room } ?: fit(options.last(), ink.meta, room)
         ink.meta.color = alpha(Palette.IVORY, 0.82f * ea)
         c.drawText(s, x, base, ink.meta)
+        ink.meta.color = Palette.MUTED
+    }
+
+    /**
+     * Indomani: tomorrow's daylight in one line, its sky's glyph then the words, standing on [base]:
+     * "Tomorrow 9° · rain likely from 13:00". The glyph is always the day's, never a moon.
+     */
+    private fun drawMorrow(c: Canvas, left: Float, right: Float, base: Float, d: Indomani.Day, ea: Float) {
+        if (ea < 0.01f) return
+        val g = 15 * dp
+        Glyphs.draw(c, d.sky, true, left + g / 2, base - capHeight(ink.meta) / 2, g, dp, ea)
+        val x = left + g + 8 * dp
+        ink.meta.color = alpha(Palette.IVORY, 0.82f * ea)
+        c.drawText(morrowText(d, right - x), x, base, ink.meta)
         ink.meta.color = Palette.MUTED
     }
 
@@ -1913,7 +1983,8 @@ class SkyView(context: Context) : View(context) {
             (approdo?.takeIf { landsOn(page) }?.let { t ->
                 Approdo.lines(t.placeName, Approdo.dayWord(t.start, System.currentTimeMillis()), Approdo.clock(t.start), units.t(t.temp),
                     Weather.describe(t.code, t.isDay).first, t.rain).first() + ". "
-            } ?: "") + (ieriOf(f)?.let { Ieri.lines(it, units.fahrenheit).first() + ". " } ?: "") + Weather.weekLine(f)
+            } ?: "") + (ieriOf(f)?.let { Ieri.lines(it, units.fahrenheit).first() + ". " } ?: "") +
+            (evenings[p.id]?.let { Indomani.lines(it, units).first() + ". " } ?: "") + Weather.weekLine(f)
         a11yChanged()
     }
 
@@ -2141,5 +2212,7 @@ class SkyView(context: Context) : View(context) {
         const val APPRODO_H = 22f
         /** Ieri's line under the glance, in dp. */
         const val IERI_H = 22f
+        /** Indomani's line under the glance, in dp. */
+        const val INDOMANI_H = 22f
     }
 }

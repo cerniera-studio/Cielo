@@ -206,6 +206,7 @@ class MainActivity : Activity() {
         land()
         sky.arrangeOn = arrange
         sky.ieriOn = ieri
+        sky.indomaniOn = indomani
         sky.ieriShift = Ieri.shift(this@MainActivity)
         if (RainJob.wanted(this@MainActivity)) RainJob.schedule(this@MainActivity) else RainJob.cancel(this@MainActivity)
         runCatching { contentResolver.notifyChange(RainProvider.URI, null) }
@@ -288,7 +289,7 @@ class MainActivity : Activity() {
         override fun run() {
             // While the app is open, the place that follows you is checked every quarter of an hour
             if (System.currentTimeMillis() - lastFix > 15 * 60_000) follow()
-            refreshAll(); land(); sky.invalidate(); main.postDelayed(this, 60_000)
+            refreshAll(); land(); sky.minute(); main.postDelayed(this, 60_000)
         }
     }
 
