@@ -165,10 +165,14 @@ class SkyView(context: Context) : View(context) {
         if (scrubHour < 0 && readEvenings()) refreshData() else invalidate()
     }
 
-    /** The longest form of Indomani's line that fits [room] beside its glyph. */
-    private fun morrowText(d: Indomani.Day, room: Float): String {
+    /**
+     * The longest form of Indomani's line that fits [width] beside its glyph, and whether the glyph
+     * stays: on the narrowest column it is the glyph that steps aside, never a word.
+     */
+    private fun morrowText(d: Indomani.Day, width: Float): Pair<String, Boolean> {
         val l = Indomani.lines(d, units)
-        return l.firstOrNull { ink.meta.measureText(it) <= room } ?: fit(l.last(), ink.meta, room)
+        l.firstOrNull { ink.meta.measureText(it) <= width - MARK * dp }?.let { return it to true }
+        return fit(l.last(), ink.meta, width) to false
     }
 
     // Schiarita: the dry gap between two spells of rain, part of arranging by today. What was named
@@ -220,7 +224,7 @@ class SkyView(context: Context) : View(context) {
         val on = gapOf(p, f)?.on(0)
         val s = L.plot.width() / 23f
         return "\"line\":\"${todayLine(p, f, L.verdict.width())}\"," +
-            (evenings[p.id]?.let { "\"morrow\":\"${morrowText(it, L.verdict.width() - 23 * dp)}\",\"morrowAt\":${L.morrow?.let { m -> "[${m.left.toInt()},${m.top.toInt()},${m.right.toInt()},${m.bottom.toInt()}]" } ?: "null"},\"instead\":${L.instead}," } ?: "") + "\"lit\":" +
+            (evenings[p.id]?.let { "\"morrow\":\"${morrowText(it, L.verdict.width()).first}\",\"morrowAt\":${L.morrow?.let { m -> "[${m.left.toInt()},${m.top.toInt()},${m.right.toInt()},${m.bottom.toInt()}]" } ?: "null"},\"instead\":${L.instead}," } ?: "") + "\"lit\":" +
             (on?.let { "[${(L.plot.left + s * it.first).toInt()},${(L.plot.left + s * min(23, it.last)).toInt()}]" } ?: "null") + ","
     }
 
@@ -1133,10 +1137,11 @@ class SkyView(context: Context) : View(context) {
     private fun drawMorrow(c: Canvas, left: Float, right: Float, base: Float, d: Indomani.Day, ea: Float) {
         if (ea < 0.01f) return
         val g = 15 * dp
-        Glyphs.draw(c, d.sky, true, left + g / 2, base - capHeight(ink.meta) / 2, g, dp, ea)
-        val x = left + g + 8 * dp
+        val (words, marked) = morrowText(d, right - left)
+        if (marked) Glyphs.draw(c, d.sky, true, left + g / 2, base - capHeight(ink.meta) / 2, g, dp, ea)
+        val x = if (marked) left + MARK * dp else left
         ink.meta.color = alpha(Palette.IVORY, 0.82f * ea)
-        c.drawText(morrowText(d, right - x), x, base, ink.meta)
+        c.drawText(words, x, base, ink.meta)
         ink.meta.color = Palette.MUTED
     }
 
@@ -2214,5 +2219,7 @@ class SkyView(context: Context) : View(context) {
         const val IERI_H = 22f
         /** Indomani's line under the glance, in dp. */
         const val INDOMANI_H = 22f
+        /** A line's mark and the space after it, in dp. */
+        const val MARK = 23f
     }
 }
