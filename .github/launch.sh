@@ -353,4 +353,13 @@ adb shell run-as $PKG cat files/crash.txt 2>/dev/null | head -30 | while IFS= re
 if adb shell pidof $PKG >/dev/null; then echo "::notice::Cielo ran every step and is still running"; else echo "::error::Cielo is not running"; exit 1; fi
 # And again at the end, opened afresh with its forecast in hand
 adb shell am force-stop $PKG; adb logcat -c; adb shell am start -W -n $PKG/.MainActivity >/dev/null; at_rest "opened again"
+# A slow network: the bead moves while the forecast is awaited and stops with it, and a slow air quality
+# service doesn't keep a forecast that has come waiting more than three seconds
+slow() {  # name "sky,air" fewest most (seconds of loading)
+  adb shell am force-stop $PKG; adb logcat -c; adb shell am start -W -n $PKG/.MainActivity --es slow "$2" >/dev/null; sleep 4
+  at_rest "$1"; local l; l=$(awake | grep -c loading)
+  if [ "$l" -ge "$3" ] && [ "$l" -le "$4" ]; then echo "::notice::$1: loading for about $l s"; else echo "::error::$1: loading for about $l s, not $3 to $4"; RESTLESS=1; fi
+}
+slow "slow forecast" "9000,0" 8 24
+slow "slow air quality" "0,20000" 2 9
 exit $RESTLESS

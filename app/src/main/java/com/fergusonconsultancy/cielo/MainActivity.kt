@@ -139,6 +139,12 @@ class MainActivity : Activity() {
             intent?.getStringExtra("aria")?.let { sky.ariaInject = Aria.parse(it) }
             Tween.freezeMs = intent?.getStringExtra("freeze")?.toFloatOrNull()
         }
+        // Tests only, debug builds: --es slow "9000,0" makes a slow network, for the forecast and for the
+        // air quality, and asks for the page's forecast again over it (Job 59)
+        if (BuildConfig.DEBUG) intent?.getStringExtra("slow")?.let { v ->
+            Weather.slow = v.split(",").mapNotNull { it.trim().toLongOrNull() }
+            root.postDelayed({ places.getOrNull(sky.page)?.let { refresh(it, force = true) } }, 2_500)
+        }
         // Tests only, debug builds: --es flex half stands the phone half open, the crease across the
         // middle of the glass (an ordinary emulator has no hinge; flex.sh uses one that does)
         if (BuildConfig.DEBUG && intent?.getStringExtra("flex") == "half") sky.post {

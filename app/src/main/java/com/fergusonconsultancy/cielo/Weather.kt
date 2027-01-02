@@ -102,6 +102,10 @@ object Weather {
         } finally { conn.disconnect() }
     }
 
+    /** Tests only, debug builds: ms each service is made to wait, the forecast's then the air's. */
+    @Volatile var slow: List<Long> = emptyList()
+    private fun lag(i: Int) { if (BuildConfig.DEBUG) slow.getOrNull(i)?.let { Thread.sleep(it) } }
+
     /**
      * Asks for both at once and answers with the [sky] as soon as it's in, giving the [air] at most
      * [grace] ms more. One after the other, a slow air quality service held a forecast already in hand
@@ -131,7 +135,7 @@ object Weather {
             // Giorno: the tiles for a coming day
             "wind_speed_10m_max,wind_gusts_10m_max,wind_direction_10m_dominant,apparent_temperature_max,apparent_temperature_min"
         // Air quality is a separate service, asked at the same moment; without it everything else still shows
-        val (sky, air) = together({ get(url) }, { get("https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${p.lat}&longitude=${p.lon}&current=european_aqi,grass_pollen,birch_pollen,alder_pollen&hourly=european_aqi&forecast_days=7&timezone=auto") })
+        val (sky, air) = together({ lag(0); get(url) }, { lag(1); get("https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${p.lat}&longitude=${p.lon}&current=european_aqi,grass_pollen,birch_pollen,alder_pollen&hourly=european_aqi&forecast_days=7&timezone=auto") })
         val json = JSONObject(sky)
         val at = System.currentTimeMillis()
         val got = air != null && runCatching {
