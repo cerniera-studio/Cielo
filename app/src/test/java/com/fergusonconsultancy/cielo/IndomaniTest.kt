@@ -101,10 +101,11 @@ class IndomaniTest {
 
     @Test fun shorterFormsKeepHowSureItIs() {
         fun l(p: Int) = Indomani.lines(Indomani.day(f(rain = mapOf(13 to p)))!!, Units(true, "mph"))
-        assertEquals(listOf("Tomorrow 41° · a chance of showers around 13:00", "Tomorrow · a chance of showers around 13:00",
-            "Tomorrow 41° · a chance of showers", "Tomorrow · a chance of showers"), l(40))
-        assertEquals("Tomorrow · rain likely", l(60).last())
-        assertEquals("Tomorrow · dry", l(0).last())
+        assertEquals(listOf("Tomorrow 41° · a chance of showers around 13:00", "Tmrw 41° · a chance of showers around 13:00",
+            "Tomorrow · a chance of showers around 13:00", "Tmrw · a chance of showers around 13:00",
+            "Tomorrow 41° · a chance of showers", "Tomorrow · a chance of showers", "Tmrw · a chance of showers"), l(40))
+        assertEquals("Tmrw · rain likely", l(60).last())
+        assertEquals("Tmrw · dry", l(0).last())
     }
 
     /** The same hours read by Coro, which the widget, Momento and Sveglia follow, just before the daylight starts. */

@@ -91,6 +91,8 @@ object Indomani {
     fun lines(d: Day, units: Units): List<String> {
         val t = units.t(d.high)
         val brief = if (d.words.startsWith("dry")) "dry" else d.brief
-        return listOf("Tomorrow $t · ${d.words}", "Tomorrow · ${d.words}", "Tomorrow $t · $brief", "Tomorrow · $brief").distinct()
+        // The hour matters more than the figure, which the week has too; "Tmrw" is the week's own short form
+        return listOf("Tomorrow $t · ${d.words}", "Tmrw $t · ${d.words}", "Tomorrow · ${d.words}", "Tmrw · ${d.words}",
+            "Tomorrow $t · $brief", "Tomorrow · $brief", "Tmrw · $brief").distinct()
     }
 }
