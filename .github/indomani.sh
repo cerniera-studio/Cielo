@@ -47,6 +47,18 @@ for spec in "cover-portrait 823x1920 320 0" "cover-landscape 823x1920 320 1" "ma
   open_with "now=22;37-37:40"; shot $1-chance; check $1-chance "a chance of showers" $h
   open_with "$WET" "--es ieri -4"; shot $1-ieri; check $1-ieri "rain from 13:00" 0
 done
+# The turned cover at its fullest, the glance on two lines: the line still shows, and the tiles keep their place
+adb shell wm density 320 </dev/null; adb shell wm size 823x1920 </dev/null; adb shell settings put system user_rotation 1 </dev/null; sleep 2
+open_with "now=10;12-12:40" "--es ieri 0"; h=$(held); open_with "now=22;24-24:40,37-39:80"; shot cover-landscape-full; check cover-landscape-full "rain from 13:00" $h
+# An ordinary phone, both ways round (claude/every-phone.md)
+for spec in "phone-portrait 1080x2340 450 0" "phone-landscape 1080x2340 450 1"; do
+  set -- $spec
+  adb shell wm density $3 </dev/null; adb shell wm size $2 </dev/null; adb shell settings put system user_rotation $4 </dev/null; sleep 2
+  open_with "now=10;0-0:5" "--es ieri 0"; h=$(held)
+  open_with "$WET"; shot $1; check $1 "rain from 13:00" $h
+  open_with "now=22;37-37:40" "--es ieri -4"; shot $1-chance; check $1-chance "a chance of showers" 0
+done
+adb shell wm density 280 </dev/null; adb shell wm size 1503x1568 </dev/null; adb shell settings put system user_rotation 1 </dev/null; sleep 2
 # Half open: the glance keeps clear of the crease
 open_with "$WET" "--es ieri 0 --es flex half"; sleep 2; shot flex; check flex "rain from 13:00" 0
 # Choosing tomorrow: the line steps out and the day speaks for itself

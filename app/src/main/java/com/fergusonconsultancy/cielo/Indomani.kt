@@ -10,8 +10,8 @@ import java.util.Locale
  * "Tomorrow 9° · rain likely from 13:00". It stands from the place's own sunset until its midnight,
  * when tomorrow becomes today and the glance takes over.
  *
- *  - Daytime is tomorrow's sunrise to sunset. The figure is the warmest of those hours, not the
- *    day's: a mild midnight is no use to anyone going out at noon.
+ *  - Daytime is tomorrow's sunrise to sunset. The figure is the day's high, as the week has it,
+ *    unless that falls in the dark: then the warmest daylight hour, since a mild midnight is no use at noon.
  *  - The words are the family's (the glance, Coro in the Kit, Accordo in Sveglia): "rain from" at 70%,
  *    "rain likely from" at 50%, "a chance of showers around" at 30%, dry below; the surer rain speaks
  *    before an earlier, lesser chance; snow is named as snow. If the glance changes, change this too:
@@ -62,7 +62,11 @@ object Indomani {
 
     fun day(f: Forecast): Day? {
         val day = hours(f)
-        val high = day.map { f.hTemp[it] }.filter { !it.isNaN() }.maxOrNull() ?: return null
+        val warmest = day.map { f.hTemp[it] }.filter { !it.isNaN() }.maxOrNull() ?: return null
+        // When the whole day's warmest hour is in daylight, its high as the week gives it (finer than the
+        // hours, so up to a degree more): the line and tomorrow's row never differ for no reason
+        val all = (24 until minOf(48, f.hTemp.size)).map { f.hTemp[it] }.filter { !it.isNaN() }.max()
+        val high = f.dMax.getOrNull(1)?.takeIf { !it.isNaN() && warmest >= all } ?: warmest
         val snow = day.any { Weather.describe(f.hCode[it]).second == Weather.Sky.SNOW && f.hRain[it] >= 40 }
         val word = if (snow) "snow" else "rain"
         val wetSky = if (snow) Weather.Sky.SNOW else Weather.Sky.RAIN

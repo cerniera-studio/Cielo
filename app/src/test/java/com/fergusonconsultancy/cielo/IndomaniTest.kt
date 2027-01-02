@@ -16,7 +16,7 @@ class IndomaniTest {
 
     /** Two days, sunrise 08:23 and sunset 15:56 both; [rain] and [code] by hour of tomorrow. */
     private fun f(clock: String = "17:00", rain: Map<Int, Int> = emptyMap(), code: Map<Int, Int> = emptyMap(), base: Int = 2, offset: Int = 0,
-                  temp: (Int) -> Double = { 5.0 }, set: String = "2027-01-02T15:56", rise: String = "2027-01-02T08:23",
+                  temp: (Int) -> Double = { 5.0 }, high: Double = 5.0, set: String = "2027-01-02T15:56", rise: String = "2027-01-02T08:23",
                   rise1: String = "2027-01-03T08:23", set1: String = "2027-01-03T15:57", size: Int = 48): Forecast {
         val t = "2027-01-02T$clock"
         val now = clock.take(2).toInt()
@@ -27,7 +27,7 @@ class IndomaniTest {
             hTime = List(size) { "2027-01-%02dT%02d:00".format(2 + it / 24, it % 24) }, hTemp = DoubleArray(size) { temp(it - 24) },
             hCode = codes, hRain = IntArray(size) { rain[it - 24] ?: 5 }, hPrecip = DoubleArray(size),
             hDay = BooleanArray(size) { it % 24 in 9..15 },
-            dDate = listOf("2027-01-02", "2027-01-03"), dCode = intArrayOf(2, 2), dMax = doubleArrayOf(9.0, 12.0), dMin = doubleArrayOf(1.0, 1.0),
+            dDate = listOf("2027-01-02", "2027-01-03"), dCode = intArrayOf(2, 2), dMax = doubleArrayOf(9.0, high), dMin = doubleArrayOf(1.0, 1.0),
             dRain = intArrayOf(5, 5), dPrecip = doubleArrayOf(0.0, 0.0), dRise = listOf(rise, rise1), dSet = listOf(set, set1),
             dUv = doubleArrayOf(0.0, 0.0), aqi = null, offset = offset,
         )
@@ -85,8 +85,12 @@ class IndomaniTest {
 
     @Test fun onlyDaylightCounts() {
         assertEquals("Tomorrow 5° · dry, clear", line(f(rain = mapOf(3 to 90, 7 to 90, 16 to 90, 20 to 90), base = 0)))
-        assertEquals("Tomorrow 8° · dry, overcast", line(f(base = 3, temp = { if (it == 1) 12.0 else if (it == 13) 8.0 else 4.0 })))
+        assertEquals("Tomorrow 8° · dry, overcast", line(f(base = 3, temp = { if (it == 1) 12.0 else if (it == 13) 8.0 else 4.0 }, high = 12.0)))
     }
+
+    /** Lisbon, 2 Jan 2027: the warmest hour read 63° and the week's row 64°. */
+    @Test fun theFigureIsTheWeeksOwnWhenItsByDay() =
+        assertEquals("Tomorrow 9° · dry, partly cloudy", line(f(temp = { if (it == 14) 8.4 else 4.0 }, high = 8.6)))
 
     @Test fun rainThroughTheSunrise() {
         assertEquals("Tomorrow 5° · rain easing by 11:00", line(f(rain = (5..10).associateWith { 80 })))
