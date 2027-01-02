@@ -102,6 +102,23 @@ object Weather {
         } finally { conn.disconnect() }
     }
 
+    /**
+     * Asks for both at once and answers with the [sky] as soon as it's in, giving the [air] at most
+     * [grace] ms more. One after the other, a slow air quality service held a forecast already in hand
+     * for up to 12 s, with the page drawing its loading bead all the while (Job 59). The sky's failure
+     * is thrown, the air's is null.
+     */
+    fun together(sky: () -> String, air: () -> String, grace: Long = 3_000): Pair<String, String?> {
+        val a = java.util.concurrent.FutureTask(air)
+        Thread(a, "cielo-air").apply { isDaemon = true }.start()
+        try {
+            val s = sky()
+            return s to try { a.get(grace, java.util.concurrent.TimeUnit.MILLISECONDS) }
+                catch (e: java.util.concurrent.ExecutionException) { null }
+                catch (e: java.util.concurrent.TimeoutException) { null }
+        } finally { a.cancel(true) }
+    }
+
     /** Fetches, checks it reads back cleanly, keeps it. Network work: never on the main thread. */
     fun refresh(c: Context, p: Place): Forecast {
         val url = "https://api.open-meteo.com/v1/forecast?latitude=${p.lat}&longitude=${p.lon}&timezone=auto&forecast_days=8&past_days=1" +
@@ -113,14 +130,25 @@ object Weather {
             "sunrise,sunset,uv_index_max," +
             // Giorno: the tiles for a coming day
             "wind_speed_10m_max,wind_gusts_10m_max,wind_direction_10m_dominant,apparent_temperature_max,apparent_temperature_min"
-        val json = JSONObject(get(url))
-        // Air quality is a separate service; without it everything else still shows
-        runCatching {
-            val aq = JSONObject(get("https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${p.lat}&longitude=${p.lon}&current=european_aqi,grass_pollen,birch_pollen,alder_pollen&hourly=european_aqi&forecast_days=7&timezone=auto"))
-            json.put("aq", aq.getJSONObject("current"))
+        // Air quality is a separate service, asked at the same moment; without it everything else still shows
+        val (sky, air) = together({ get(url) }, { get("https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${p.lat}&longitude=${p.lon}&current=european_aqi,grass_pollen,birch_pollen,alder_pollen&hourly=european_aqi&forecast_days=7&timezone=auto") })
+        val json = JSONObject(sky)
+        val at = System.currentTimeMillis()
+        val got = air != null && runCatching {
+            val aq = JSONObject(air)
+            json.put("aq", aq.getJSONObject("current").put("read", at))
             aq.optJSONObject("hourly")?.let { json.put("aqHours", it) }
+        }.isSuccess
+        // Late or missing: the last reading stands for an hour from when it was taken, so its tile doesn't come and go
+        if (!got) runCatching {
+            val kept = JSONObject(Store.prefs(c).getString("f_" + p.id, null)!!)
+            val aq = kept.getJSONObject("aq")
+            if (at - aq.optLong("read", kept.optLong("fetched")) in 0..3_600_000L) {
+                json.put("aq", aq.put("read", aq.optLong("read", kept.optLong("fetched"))))
+                kept.optJSONObject("aqHours")?.let { json.put("aqHours", it) }
+            }
         }
-        json.put("fetched", System.currentTimeMillis())
+        json.put("fetched", at)
         val f = parse(json)
         Store.prefs(c).edit().putString("f_" + p.id, json.toString()).apply()
         // Senso (in the Kit) watches the rain Cielo shares; tell it the forecast moved

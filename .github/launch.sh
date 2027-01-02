@@ -62,11 +62,23 @@ size
 adb shell am start -W -n $PKG/.MainActivity
 for i in 1 2 3 4 5 6; do sleep 2; echo "t+$((i*2))s: $(adb get-state 2>&1) pid=$(adb shell pidof $PKG 2>&1)"; done
 alive "launch"
-# At rest the app must stop drawing: frames counted three seconds apart should barely move
-f1=$(adb shell dumpsys gfxinfo $PKG | grep -m1 "Total frames rendered" | grep -o "[0-9]*$"); sleep 3
-f2=$(adb shell dumpsys gfxinfo $PKG | grep -m1 "Total frames rendered" | grep -o "[0-9]*$")
-echo "::notice::frames at rest: $f1 then $f2 three seconds later"
-[ $((f2 - f1)) -gt 20 ] && echo "::error::Cielo keeps drawing at rest ($((f2 - f1)) frames in 3 s)"
+# At rest the app must stop drawing (Job 59). While a forecast is on its way the loading bead moves, for as
+# long as the network takes, so the count starts once Cielo has said nothing of being awake for three seconds.
+RESTLESS=0
+awake() { adb logcat -d -v epoch -s CieloAwake:I 2>/dev/null | grep CieloAwake | sed 's/.*CieloAwake *: *//'; }
+at_rest() {  # name
+  local n m f1 f2 i
+  n=$(awake | wc -l)
+  for i in $(seq 1 20); do sleep 3; m=$(awake | wc -l); [ "$m" = "$n" ] && break; n=$m; done
+  echo "::notice::$1: awake for about $n s: $(awake | sort | uniq -c | tr -s ' ' | tr '\n' ';')"
+  if [ "$i" = 20 ] && [ "$m" != "$n" ]; then echo "::error::$1: Cielo never comes to rest: $(awake | tail -1)"; RESTLESS=1; return; fi
+  f1=$(adb shell dumpsys gfxinfo $PKG | grep -m1 "Total frames rendered" | grep -o "[0-9]*$"); sleep 5
+  f2=$(adb shell dumpsys gfxinfo $PKG | grep -m1 "Total frames rendered" | grep -o "[0-9]*$")
+  if [ -z "$f1" ] || [ -z "$f2" ]; then echo "::error::$1: the frames couldn't be counted"; RESTLESS=1; return; fi
+  echo "::notice::$1: at rest, $((f2 - f1)) frames in 5 s"
+  [ $((f2 - f1)) -gt 10 ] && { echo "::error::$1: Cielo keeps drawing at rest ($((f2 - f1)) frames in 5 s)"; RESTLESS=1; }
+}
+at_rest "first opened"
 shot 01-cover
 echo "::notice::summary: $(desc)"
 if desc | grep -q "Fetching\|No forecast"; then echo "::warning::no forecast arrived on the emulator (network?)"; fi
@@ -339,4 +351,6 @@ if grep -q "FATAL EXCEPTION" logcat.txt; then
 fi
 adb shell run-as $PKG cat files/crash.txt 2>/dev/null | head -30 | while IFS= read -r line; do echo "::error::$line"; done
 if adb shell pidof $PKG >/dev/null; then echo "::notice::Cielo ran every step and is still running"; else echo "::error::Cielo is not running"; exit 1; fi
-exit 0
+# And again at the end, opened afresh with its forecast in hand
+adb shell am force-stop $PKG; adb logcat -c; adb shell am start -W -n $PKG/.MainActivity >/dev/null; at_rest "opened again"
+exit $RESTLESS
