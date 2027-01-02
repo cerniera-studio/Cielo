@@ -797,7 +797,21 @@ class SkyView(context: Context) : View(context) {
             drawPage(c, neighbour, pageX.x + (neighbour - page) * w, prog)
 
         drawPull(c)
-        if (moving) postInvalidateOnAnimation()
+        if (moving) { postInvalidateOnAnimation(); if (BuildConfig.DEBUG) sayAwake(now) }
+    }
+
+    private var saidAt = 0L
+
+    /** For the launch test, debug builds only: once a second, what keeps the page drawing (Job 59). */
+    private fun sayAwake(now: Long) {
+        if (now - saidAt < 1000) return
+        saidAt = now
+        val why = listOfNotNull(
+            "loading".takeIf { refreshing() }, "scrolling".takeIf { !scroller.isFinished }, "entrance".takeIf { entrance != null },
+            "morph".takeIf { morph != null }, "dots".takeIf { now < dotsUntil }, "finger".takeIf { mode != Mode.NONE },
+        ) + listOf("pull" to pull, "page" to pageX, "bump" to bump, "press" to press, "sun" to sun, "bask" to bask, "calm" to calm,
+            "ghost" to ghost, "landed" to landed, "weight" to weight).filter { it.second.moving }.map { it.first }
+        android.util.Log.i("CieloAwake", why.joinToString(" ").ifEmpty { "settling" })
     }
 
     private val dusk = Paint(Paint.ANTI_ALIAS_FLAG or Paint.DITHER_FLAG)
