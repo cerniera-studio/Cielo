@@ -238,7 +238,8 @@ object Weather {
 
     /**
      * The glance: the one thing worth knowing about the next twelve hours. This is what Brolly was
-     * named for, so it is the first words on the screen.
+     * named for, so it is the first words on the screen. Coro (Kit), Accordo (Sveglia) and [Indomani]
+     * speak by the same rules: change them together.
      */
     fun verdict(f: Forecast): String {
         val end = minOf(f.now + 13, f.hRain.size)
@@ -377,6 +378,11 @@ object Store {
     var Context.ieri: Boolean
         get() = prefs(this).getBoolean("ieri", true)
         set(v) = prefs(this).edit().putBoolean("ieri", v).apply()
+
+    /** Indomani: from sunset, tomorrow's daytime weather in one line under the glance. */
+    var Context.indomani: Boolean
+        get() = prefs(this).getBoolean("indomani", true)
+        set(v) = prefs(this).edit().putBoolean("indomani", v).apply()
 
     var Context.page: Int
         get() = prefs(this).getInt("page", 0)

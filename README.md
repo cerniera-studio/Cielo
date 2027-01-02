@@ -24,6 +24,11 @@ Android app under Bellezza Necessaria. Ferguson Consultancy Designs.
   least two hours, within the glance's twelve; "Mostly dry" when an hour is near the limit. Part of
   Arrange by today; dry, steadily wet and one-spell days are unchanged.
 
+- **Indomani** (2 Jan 2027): from the place's own sunset until midnight, one line with tomorrow's
+  daytime weather ("Tomorrow 9° · rain likely from 13:00"): the warmest hour between sunrise and
+  sunset, and the glance's graded words for those hours. On a glass with no room for another line (the
+  cover held sideways) it stands in for the second line, so nothing else moves. A switch in Settings.
+
 - **Esordio** (22 Dec 2026): the first time Cielo opens on a phone with no places, it asks where to
   look, "Where I am" or a search, over an empty sky: the day's line with no day on it, and an open
   ring at now where the sun will seat. °C or °F, and mph or km/h, come from the phone's region until

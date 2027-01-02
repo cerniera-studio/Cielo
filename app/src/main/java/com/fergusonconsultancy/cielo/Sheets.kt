@@ -353,6 +353,7 @@ class SettingsSheet(
                 body.addView(c.toggle("Arrange by today", "On a wet day the rain leads; on a clear one, the light. One line under the glance says why, or names the dry hours between two showers and lights them on the curve.", c.arrange) { c.arrange = it; changed() })
                 body.addView(c.toggle("Approdo", "When your next diary event has a place, the weather there at its time sits under the glance. The place comes from Partenza in Fold Widgets.", c.approdo) { c.approdo = it; changed() })
                 body.addView(c.toggle("Ieri", "Yesterday traced faintly under today's curve, and a line under the glance when today runs 3° or more colder or warmer.", c.ieri) { c.ieri = it; changed() })
+                body.addView(c.toggle("Indomani", "From sunset until midnight, a line under the glance with tomorrow's daytime weather.", c.indomani) { c.indomani = it; changed() })
                 body.addView(c.toggle("Share rain", "Your other Cerniera apps can see when rain is next due here, and how likely. Only times and chances, never the place.", c.shareRain) { c.shareRain = it; changed() })
                 order.at("On your home screen", Tier.LOOK)
                 body.addView(c.label("On your home screen"))
